@@ -44,8 +44,11 @@
   .weapon-choice{flex:1;min-width:0;min-height:44px;padding:4px 2px;
     font-size:clamp(9px,2.7vw,13px)}
   .weapon-choice svg{width:clamp(14px,5vw,25px);flex:none}
-  .controls{position:static;grid-area:6/1/7/-1;padding:12px 15px 8px;align-items:center}
-  .actions{align-items:center;gap:10px}
+  .controls{position:static;grid-area:6/1/7/-1;padding:12px 15px 8px;align-items:center;
+    display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px}
+  .actions{display:contents}
+  .controls .small-actions{justify-self:center;pointer-events:auto}
+  .controls .fire{justify-self:end;pointer-events:auto}
   .fire{width:clamp(86px,26vw,112px)}
   .overlay{inset:0}
   .portrait-note{position:static;flex:none;margin:13px 0 0;text-align:center}
