@@ -723,31 +723,38 @@ function carDraw(v,wreck=false){
   carFace([[-w,-8],[-w+1,-h+3],[-w+9,-h],[18,-h],[34,-28],[w-2,-22],[w,-8]],body);
   carFace([[-w+9,-h],[18,-h],[27,-h-8],[-w+17,-h-8]],roof);
   carFace([[18,-h],[27,-h-8],[43,-35],[34,-28]],glass);
+  carFace([[34,-28],[43,-35],[w+4,-29],[w-2,-22]],roof);
   carFace([[-w+8,-h+5],[-11,-h+5],[-11,-26],[-w+8,-26]],glass);
   carFace([[-6,-h+5],[15,-h+5],[25,-26],[-6,-26]],glass);
   ctx.strokeStyle='#25323d77';ctx.strokeRect(-w+5,-25,w-6,14);
   ctx.fillStyle='#81949f';ctx.fillRect(-3,-20,7,1.5);
  }else{
-  carFace([[-w,-8],[-w+3,-22],[-24,-25],[-12,-h],[16,-h],[30,-22],[w-3,-19],[w,-8]],body);
-  carFace([[-12,-h],[16,-h],[25,-h-8],[-3,-h-8]],roof);
-  carFace([[16,-h],[25,-h-8],[39,-30],[30,-22]],glass);
-  carFace([[30,-22],[39,-30],[w+5,-26],[w-3,-19]],roof);
-  carFace([[-w+3,-22],[-w+13,-30],[-15,-33],[-24,-25]],roof);
-  carFace([[-20,-24],[-10,-h+2],[-2,-h+2],[-2,-24]],glass);
-  carFace([[1,-h+2],[15,-h+2],[25,-24],[1,-24]],glass);
-  ctx.strokeStyle='#283a4555';ctx.lineWidth=1;ctx.beginPath();
-  ctx.moveTo(-1,-h+3);ctx.lineTo(-1,-10);ctx.moveTo(27,-23);ctx.lineTo(28,-11);ctx.stroke();
-  ctx.fillStyle='#b7bbbb';ctx.fillRect(-9,-19,5,1.25);ctx.fillRect(8,-19,5,1.25);
+  // Cab set back over the rear axle: short upright tail, a long hood and a sloped windshield.
+  carFace([[-w,-8],[-w,-22],[-34,-23],[-26,-h],[-5,-h],[13,-22],[w-5,-20],[w,-14],[w,-8]],body);
+  carFace([[-26,-h],[-5,-h],[4,-h-8],[-17,-h-8]],roof);
+  carFace([[-5,-h],[4,-h-8],[22,-30],[13,-22]],glass);
+  const hood=ctx.createLinearGradient(13,-26,w+7,-16);
+  hood.addColorStop(0,color);hood.addColorStop(.65,'#b5c2c4');hood.addColorStop(1,color);
+  carFace([[13,-22],[22,-30],[w+4,-27],[w-5,-20]],hood);
+  carFace([[-w,-22],[-w+8,-30],[-26,-31],[-34,-23]],roof);
+  carFace([[-31,-23],[-24,-h+2],[-17,-h+2],[-17,-23]],glass);
+  carFace([[-14,-h+2],[-6,-h+2],[8,-23],[-14,-23]],glass);
+  carFace([[w-5,-20],[w+4,-27],[w+5,-19],[w,-9],[w,-14]],'#43515c');
+  ctx.strokeStyle='#283a457b';ctx.lineWidth=1;ctx.beginPath();
+  ctx.moveTo(-15,-h+3);ctx.lineTo(-15,-10);ctx.moveTo(11,-22);ctx.lineTo(12,-11);ctx.stroke();
+  ctx.fillStyle='#b7bbbb';ctx.fillRect(-24,-19,5,1.25);ctx.fillRect(-7,-19,5,1.25);
  }
  for(const x of m.ax)tire(x,-6,false);
  // Cool bodywork highlights and a small far lamp add depth without covering the road.
  ctx.strokeStyle='#d4e2e168';ctx.lineWidth=1;ctx.beginPath();
  ctx.moveTo(-w+5,-13);ctx.lineTo(-w+18,-14);ctx.moveTo(w-17,-13);ctx.lineTo(w-4,-13);ctx.stroke();
  if(!wreck){
-  ctx.fillStyle='#fff0c3';ctx.fillRect(w-6,-19,6,3);ctx.fillRect(w+1,-25,4,2);
-  harbourGlow(w-2,-17,12,6,'#fff0c3',.82);
-  ctx.fillStyle=v.brake>.45?'#ff9b7c':'#ed544e';ctx.fillRect(-w+1,-18,4,5);
-  harbourGlow(-w+2,-15,7+v.brake*6,6,'#ff5346',.39+v.brake*.4);
+  // White lamps always lead along local +x, and the red lamps trail along -x.
+  harbourGlow(w-1,-17,13,6,'#fff0c3',.69);
+  ctx.fillStyle='#fff4d8';ctx.fillRect(w-6,-19,7,3);ctx.fillRect(w+2,-23,4,2);
+  ctx.fillStyle='#52616d';ctx.fillRect(w-5,-14,8,1.8);
+  harbourGlow(-w+2,-16,7+v.brake*6,5,'#ff5346',.33+v.brake*.44);
+  ctx.fillStyle=v.brake>.45?'#ff8b78':'#ef544a';ctx.fillRect(-w+1,-21,4,7);
   if(v.police){
    ctx.fillStyle='#284568';ctx.fillRect(-24,-20,49,9);
    ctx.save();ctx.translate(0,-13);ctx.scale(v.dir,1);ctx.fillStyle='#edf6fd';ctx.font='bold 7px system-ui';ctx.textAlign='center';ctx.fillText('POLICE',0,0);ctx.restore();
