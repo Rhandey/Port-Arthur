@@ -338,21 +338,97 @@ function hitSceneDetail(x,y){
  }else show('Door already smashed');
  return true;
 }
-const paths=[{x1:65,y1:1060,x2:2210,y2:1215,s1:34,s2:45},{x1:515,y1:980,x2:1045,y2:628,s1:33,s2:14},{x1:279,y1:1120,x2:1030,y2:1200,s1:45,s2:46}];
+// Pedestrian routes follow the visible roads past the frame. The uphill lane turns
+// at its far end instead of deleting a walker where the street ends in view.
+function walkingRoute(raw,turnAtTop=false){
+ let length=0;
+ const points=raw.map(([x,y,s],i)=>({
+  x,y,s,d:i?(length+=Math.hypot(x-raw[i-1][0],y-raw[i-1][1])):0
+ }));
+ return {points,length,turnAtTop};
+}
+const paths=[
+ walkingRoute([[-110,985,38],[0,985,36],[245,1007,37],[475,1040,40],[820,1080,39],[1260,1125,41],[1740,1163,43],[2050,1188,46],[2460,1223,46]]),
+ walkingRoute([[-110,1109,41],[125,1130,43],[420,1150,45],[820,1193,46],[1270,1235,46],[1750,1270,47],[2175,1292,47],[2460,1303,47]]),
+ walkingRoute([[-82,1408,47],[145,1248,42],[300,1125,40],[460,1015,35],[600,889,31],[733,798,26],[870,716,20],[1010,653,15]],true)
+];
+function walkSpot(path,t){
+ const d=t*path.length,p=path.points;
+ let i=1;while(i<p.length-1&&p[i].d<d)i++;
+ const a=p[i-1],b=p[i],u=(d-a.d)/(b.d-a.d);
+ return {x:a.x+(b.x-a.x)*u,y:a.y+(b.y-a.y)*u,s:a.s+(b.s-a.s)*clamp(u,0,1),routeDX:b.x-a.x,routeDY:b.y-a.y};
+}
+function groundClear(path,t,space=105){
+ const p=walkSpot(path,t);
+ return [...civilians,...zombies].every(a=>Math.hypot(a.x-p.x,a.y-p.y)>space);
+}
+function spawnRoute(initial,pair=false){
+ const options=[];
+ for(const path of paths){
+  if(path.turnAtTop&&[...civilians,...zombies].filter(a=>a.path===path).length>=(pair?1:2))continue;
+  for(const dir of path.turnAtTop?[1]:[-1,1]){
+   const gap=120/path.length;
+   const marks=initial?[.22,.40,.60,.78]:[dir>0?0:1];
+   for(const t of marks){
+    const behind=t-dir*gap;
+    if(initial&&pair&&(behind<.09||behind>.91))continue;
+    if(groundClear(path,t)&&(!pair||groundClear(path,behind)))options.push({path,dir,t,behind});
+   }
+  }
+ }
+ return options.length?pick(options):null;
+}
+function placeWalker(a){Object.assign(a,walkSpot(a.path,a.t));}
+function stepWalker(a,dt){
+ a.age+=dt;advanceGait(a,dt);
+ a.t+=dt*a.speed*a.dir;
+ if(a.path.turnAtTop&&a.t>1&&a.dir>0){a.t=1;a.dir=-1;}
+ placeWalker(a);
+ const dropped=a.dir>0?a.t>1:a.t<0;
+ if(!dropped)return false;
+ // Ignore the scope crop: retire only once beyond the actual game canvas.
+ return a.x< -65||a.x>W+65||a.y>H+a.s*1.7;
+}
 const clamp=(x,l,h)=>Math.max(l,Math.min(h,x)),rand=(a,b)=>a+Math.random()*(b-a),pick=a=>a[Math.floor(Math.random()*a.length)];
 function resize(){let rect=canvas.getBoundingClientRect(),dpr=Math.min(devicePixelRatio||1,2);canvas.width=Math.round(rect.width*dpr);canvas.height=Math.round(rect.height*dpr)}
 new ResizeObserver(resize).observe(canvas);
-function spawn(){if(targets.length>=Math.min(4+round,8))return;let lanes=[{y:rand(.13,.235),s:rand(18,24),v:rand(37,65)},{y:rand(.245,.31),s:rand(12,17),v:rand(26,42)},{y:rand(.075,.145),s:rand(26,34),v:rand(55,80)}],lane=pick(lanes),dir=Math.random()<.5?1:-1;targets.push({x:dir>0?50:W-50,y:lane.y*H,s:lane.s,dir,v:lane.v*(1+(round-1)*.16),phase:rand(0,6.28),age:0})}
+function spawn(initial=false){
+ if(targets.length>=Math.min(4+round,8))return;
+ const lanes=[{y:.098,s:29,v:76},{y:.157,s:24,v:68},{y:.218,s:21,v:59},{y:.286,s:16,v:51}];
+ const choices=[];
+ for(const [laneId,lane] of lanes.entries())for(const dir of [-1,1]){
+  const x=initial?W*(.17+laneId*.21):(dir>0?-76:W+76);
+  if(targets.every(d=>Math.abs(d.x-x)>178||Math.abs(d.baseY-lane.y*H)>47))choices.push({lane,dir,x});
+ }
+ if(!choices.length)return;
+ const {lane,dir,x}=pick(choices),baseY=lane.y*H+rand(-5,5);
+ targets.push({x,y:baseY,baseY,s:lane.s*rand(.89,1.08),dir,v:lane.v*(1+Math.min(3,round-1)*.12),
+  phase:rand(0,6.28),age:0});
+}
 function onRoad(t,lane=0){return {x:80+2150*t,y:1036+175*t+lane*36,s:33+11*t}}
 function makeVehicle(t,dir=1,policeCar=false){let a=onRoad(t,dir>0?1:0);return {x:a.x,y:a.y,s:a.s,t,dir,police:policeCar,hp:2,age:0,speed:policeCar?.22:rand(.025,.048),color:pick(['#637987','#adabad','#763e39','#536466','#b5aa8b']),stopped:false}}
 function spawnCar(initial=false){if(vehicles.filter(v=>!v.police).length>=4)return;const d=Math.random()<.5?1:-1;vehicles.push(makeVehicle(initial?rand(.12,.87):d>0?-.045:1.045,d))}
-function newCivilian(initial=false){if(civilians.filter(c=>!c.safe).length>=3)return;let path=pick(paths.slice(0,2)),dir=Math.random()<.5?1:-1,t=rand(.22,.78),a={path,t,dir,x:path.x1+(path.x2-path.x1)*t,y:path.y1+(path.y2-path.y1)*t,s:path.s1+(path.s2-path.s1)*t,phase:rand(0,7),age:0,speed:.026,safe:false};civilians.push(a);let zt=clamp(t-dir*.13,.05,.95);let z={path,dir,t:zt,x:path.x1+(path.x2-path.x1)*zt,y:path.y1+(path.y2-path.y1)*zt,s:path.s1+(path.s2-path.s1)*zt,speed:.039,phase:rand(0,6),age:0,prey:a};zombies.push(z);a.threat=z}
-function rescue(c){if(!c||c.safe||c.hit)return;c.safe=true;c.dir=c.t>.5?1:-1;c.speed=.075;rescued++;score+=250;const gain=Math.min(8,100-health);health+=gain;rescueUntil=elapsed+2.65;$('rescue-message').textContent='Civilian rescued! +250'+(gain?' · Health +'+gain:'');const badge=$('rescued');badge.classList.remove('rescue-pulse');void badge.offsetWidth;badge.classList.add('rescue-pulse');sfx('reload',.4)}
+function newCivilian(initial=false){
+ if(civilians.filter(c=>!c.safe).length>=3)return;
+ const route=spawnRoute(initial,true);if(!route)return;
+ const {path,t,dir,behind}=route;
+ const pace=path.turnAtTop?49:63;
+ const a={path,t,dir,phase:rand(0,7),age:0,speed:pace/path.length,safe:false};
+ const z={path,t:behind,dir,phase:rand(0,7),age:0,speed:(pace+5)/path.length,prey:a};
+ placeWalker(a);placeWalker(z);civilians.push(a);zombies.push(z);a.threat=z;
+}
+function rescue(c){if(!c||c.safe||c.hit)return;c.safe=true;c.dir=!c.path.turnAtTop&&c.t>.5?1:-1;c.speed=114/c.path.length;rescued++;score+=250;const gain=Math.min(8,100-health);health+=gain;rescueUntil=elapsed+2.65;$('rescue-message').textContent='Civilian rescued! +250'+(gain?' · Health +'+gain:'');const badge=$('rescued');badge.classList.remove('rescue-pulse');void badge.offsetWidth;badge.classList.add('rescue-pulse');sfx('reload',.4)}
 function dispatchPolice(){if(police&&police.state!=='stopped')return;let car=makeVehicle(-.05,1,true);vehicles.push(car);police={car,state:'arriving',age:0,x:car.x,y:car.y,s:car.s,phase:0};show('Civilian hit! Police responding')}
 function explodeCar(car){vehicles=vehicles.filter(v=>v!==car);carCount++;let a={x:car.x,y:car.y,s:car.s,age:0,seed:rand(0,100),dir:car.dir,police:car.police};wrecks.push(a);burst(car.x,car.y-car.s*.32,car.s*1.12,'drone');for(let i=0;i<38;i++){let angle=rand(0,6.283),sp=rand(30,130)*car.s/35;particles.push({x:car.x+rand(-car.s*.5,car.s*.5),y:car.y-car.s*.35,vx:Math.cos(angle)*sp,vy:-rand(40,240)*car.s/35,age:0,life:rand(.8,2.1),s:rand(3,11)*car.s/35,type:'metal',rot:rand(0,6.3),spin:rand(-11,11)})}if(car.police&&police&&police.state==='arriving'){police.state='officer';police.x=car.x+car.s;police.y=car.y;police.s=car.s;nextPoliceShot=elapsed+4.5}show('Vehicle engulfed in flames')}
-function spawnZombie(initial=false){if(zombies.length>=Math.min(5+round,10))return;const path=pick(paths),dir=Math.random()<.5?1:-1,t=initial?rand(.12,.88):dir>0?.01:.99;zombies.push({path,dir,t,x:path.x1+(path.x2-path.x1)*t,y:path.y1+(path.y2-path.y1)*t,s:path.s1+(path.s2-path.s1)*t,speed:rand(.025,.047)*(1+(round-1)*.14),phase:rand(0,7),age:0})}
+function spawnZombie(initial=false){
+ if(zombies.length>=Math.min(5+round,10))return;
+ const route=spawnRoute(initial);if(!route)return;
+ const {path,t,dir}=route;
+ const a={path,dir,t,speed:(path.turnAtTop?54:73)/path.length,phase:rand(0,7),age:0};
+ placeWalker(a);zombies.push(a);
+}
 function burst(x,y,s,type){sfx(type,type==='drone'?.85:type==='glass'?.78:.62);const n=type==='drone'?38:type==='glass'?27:type==='zombie'?21:15;effects.push({x,y,s,age:0,type});for(let i=0;i<n;i++){let a=rand(0,Math.PI*2),speed=rand(45,235)*(type==='drone'?1.3:1),life=rand(.35,1.05);particles.push({x,y,vx:Math.cos(a)*speed,vy:Math.sin(a)*speed-35,age:0,life,s:rand(2,7),type,rot:rand(0,6.3),spin:rand(-8,8)})}}
-function initialize(){unlockSound();resetHarbour();keys={};score=0;round=1;weaponIndex=0;magazines=WEAPONS.map(w=>w.cap);ammo=magazines[0];fireHeld=false;cam={x:W/2,y:H/2,z:1};shotMark=null;syncWeapon();time=60;started=true;running=true;paused=false;finished=false;scoped=false;setScopeLevel(3);$('scope').setAttribute('aria-pressed','false');reloadAt=0;fireAt=0;spawnAt=0;hitCount=0;shots=0;elapsed=0;flash=0;targets=[];effects=[];zombies=[];particles=[];for(let p of allPanes)p.broken=false;for(let d of allDoors)d.hp=2;zombieCount=0;droneCount=0;glassCount=0;recoil=0;civilians=[];vehicles=[];wrecks=[];police=null;rescued=0;lost=0;health=100;carCount=0;damageFlash=0;civSpawnAt=8;carSpawnAt=5;nextPoliceShot=0;aim={x:W*.51,y:H*.29};for(let i=0;i<4;i++){spawn();targets[i].x=W*(.19+i*.2);spawnZombie(true)};newCivilian(true);newCivilian(true);spawnCar(true);spawnCar(true);spawnCar(true);$('scope').classList.remove('active');$('overview').classList.remove('active');$('overlay').classList.add('hidden');show('Mission active');updateHUD()}
+function initialize(){unlockSound();resetHarbour();keys={};score=0;round=1;weaponIndex=0;magazines=WEAPONS.map(w=>w.cap);ammo=magazines[0];fireHeld=false;cam={x:W/2,y:H/2,z:1};shotMark=null;syncWeapon();time=60;started=true;running=true;paused=false;finished=false;scoped=false;setScopeLevel(3);$('scope').setAttribute('aria-pressed','false');reloadAt=0;fireAt=0;spawnAt=0;hitCount=0;shots=0;elapsed=0;flash=0;targets=[];effects=[];zombies=[];particles=[];for(let p of allPanes)p.broken=false;for(let d of allDoors)d.hp=2;zombieCount=0;droneCount=0;glassCount=0;recoil=0;civilians=[];vehicles=[];wrecks=[];police=null;rescued=0;lost=0;health=100;carCount=0;damageFlash=0;civSpawnAt=8;carSpawnAt=5;nextPoliceShot=0;aim={x:W*.51,y:H*.29};for(let i=0;i<4;i++){spawn(true);spawnZombie(true)};newCivilian(true);newCivilian(true);spawnCar(true);spawnCar(true);spawnCar(true);$('scope').classList.remove('active');$('overview').classList.remove('active');$('overlay').classList.add('hidden');show('Mission active');updateHUD()}
 function show(s){$('message').textContent=s;messageAt=elapsed+2}
 function updateHUD(){let goals=[['rescued',rescued,GOALS.rescued],['zombieGoal',zombieCount,GOALS.zombies],['droneGoal',droneCount,GOALS.drones]];for(let [id,n,total] of goals){const el=$(id);el.textContent=Math.min(n,total)+'/'+total;el.style.color=n>=total?'#8effad':id==='rescued'?'#83e5ff':'#e5eaf0'}$('health').textContent=health;$('health').style.color=health<35?'#ff7777':'#a8e4b5';$('score').textContent=score;$('ammo').textContent=reloadAt?'…':ammo}
 function checkMission(){if(!running)return;if(health<=0){finish(false);return}if(rescued>=GOALS.rescued&&zombieCount>=GOALS.zombies&&droneCount>=GOALS.drones)finish(true)}
@@ -392,28 +468,45 @@ function aimAt(e){const r=canvas.getBoundingClientRect(),x=(e.clientX-r.left)/r.
 let dragLast=null;canvas.addEventListener('pointerdown',e=>{if(!running)return;drag=e.pointerId;dragLast={x:e.clientX,y:e.clientY};canvas.setPointerCapture(e.pointerId);aimAt(e)});canvas.addEventListener('pointermove',e=>{if(drag!==e.pointerId)return;if(scoped&&dragLast){const r=canvas.getBoundingClientRect();aim.x=clamp(aim.x+(e.clientX-dragLast.x)/r.width*W/scopeLevel,35,W-35);aim.y=clamp(aim.y+(e.clientY-dragLast.y)/r.height*H/scopeLevel,35,H-35)}else aimAt(e);dragLast={x:e.clientX,y:e.clientY}});for(let ev of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(ev,e=>{if(drag===e.pointerId){drag=null;dragLast=null}});
 $('map').addEventListener('pointerdown',e=>{if(!running||!scoped)return;e.preventDefault();const r=$('map').getBoundingClientRect();aim.x=clamp((e.clientX-r.left)/r.width*W,35,W-35);aim.y=clamp((e.clientY-r.top)/r.height*H,35,H-35)});
 window.addEventListener('keydown',e=>{if(e.code==='Space'&&(e.target.closest?.('button,a,[role=button]')||!running))return;if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','KeyW','KeyA','KeyS','KeyD','KeyZ','KeyX','KeyR','Digit1','Digit2','Digit3','Escape'].includes(e.code))e.preventDefault();keys[e.code]=true;if(e.repeat)return;if(e.code==='Space'){fireHeld=true;fire()}if(/^Digit[123]$/.test(e.code))selectWeapon(+e.code.slice(-1)-1);if(e.code==='KeyZ')toggleScope();if(e.code==='KeyX')zoomScope(scopeLevel===3?4:3);if(e.code==='KeyR')reload();if(e.code==='Escape')pause()});window.addEventListener('keyup',e=>{keys[e.code]=false;if(e.code==='Space')fireHeld=false});window.addEventListener('blur',()=>{keys={};fireHeld=false;resetPad();if(running)pause()});document.addEventListener('visibilitychange',()=>{if(document.hidden&&running)pause()});
-function update(dt){if(!running)return;elapsed+=dt;if(fireHeld&&weaponIndex===2)fire();if(shotMark){shotMark.age+=dt;if(shotMark.age>.4)shotMark=null}let dx=joy.x+(keys.ArrowRight||keys.KeyD?1:0)-(keys.ArrowLeft||keys.KeyA?1:0),dy=joy.y+(keys.ArrowDown||keys.KeyS?1:0)-(keys.ArrowUp||keys.KeyW?1:0),v=scoped?weapon().speed:660;aim.x=clamp(aim.x+clamp(dx,-1,1)*v*dt,35,W-35);aim.y=clamp(aim.y+clamp(dy,-1,1)*v*dt,35,H-35);if(reloadAt&&elapsed>=reloadAt){ammo=weapon().cap;magazines[weaponIndex]=ammo;reloadAt=0;show('Reloaded')}if(elapsed>=civSpawnAt){newCivilian();civSpawnAt=elapsed+7}if(elapsed>=carSpawnAt){spawnCar();carSpawnAt=elapsed+6}if(elapsed>=spawnAt){spawn();spawnZombie();spawnAt=elapsed+Math.max(.85,2.2-round*.16)}for(let t of targets){t.age+=dt;t.x+=t.dir*t.v*dt;t.y+=Math.sin(t.phase+t.age*1.6)*dt*12}targets=targets.filter(t=>t.x>-100&&t.x<W+100);for(let c of civilians){c.age+=dt;advanceGait(c,dt);c.t+=dt*c.speed*c.dir;c.x=c.path.x1+(c.path.x2-c.path.x1)*c.t;c.y=c.path.y1+(c.path.y2-c.path.y1)*c.t;c.s=c.path.s1+(c.path.s2-c.path.s1)*c.t;if(c.t<.02||c.t>.98){if(!c.safe){c.dir*=-1;c.t=clamp(c.t,.02,.98)}else c.done=true}}civilians=civilians.filter(c=>!c.done);for(let z of zombies){z.age+=dt;if(z.prey&&!z.prey.safe&&!z.prey.hit){z.dir=z.prey.t>z.t?1:-1;if(Math.abs(z.prey.t-z.t)<.012){z.prey.dir*=-1;z.prey.speed=.055;z.prey.t=clamp(z.prey.t+z.prey.dir*.06,.03,.97)}}advanceGait(z,dt);z.t+=dt*z.speed*z.dir;z.x=z.path.x1+(z.path.x2-z.path.x1)*z.t;z.y=z.path.y1+(z.path.y2-z.path.y1)*z.t;z.s=z.path.s1+(z.path.s2-z.path.s1)*z.t}zombies=zombies.filter(z=>z.t>=0&&z.t<=1);for(let c of civilians)if(!c.safe&&!zombies.includes(c.threat))rescue(c);
+function update(dt){if(!running)return;elapsed+=dt;if(fireHeld&&weaponIndex===2)fire();if(shotMark){shotMark.age+=dt;if(shotMark.age>.4)shotMark=null}let dx=joy.x+(keys.ArrowRight||keys.KeyD?1:0)-(keys.ArrowLeft||keys.KeyA?1:0),dy=joy.y+(keys.ArrowDown||keys.KeyS?1:0)-(keys.ArrowUp||keys.KeyW?1:0),v=scoped?weapon().speed:660;aim.x=clamp(aim.x+clamp(dx,-1,1)*v*dt,35,W-35);aim.y=clamp(aim.y+clamp(dy,-1,1)*v*dt,35,H-35);if(reloadAt&&elapsed>=reloadAt){ammo=weapon().cap;magazines[weaponIndex]=ammo;reloadAt=0;show('Reloaded')}if(elapsed>=civSpawnAt){newCivilian();civSpawnAt=elapsed+7}if(elapsed>=carSpawnAt){spawnCar();carSpawnAt=elapsed+6}if(elapsed>=spawnAt){spawn();spawnZombie();spawnAt=elapsed+Math.max(.85,2.2-round*.16)}for(const t of targets){t.age+=dt;t.x+=t.dir*t.v*dt;t.y=t.baseY+Math.sin(t.phase+t.age*1.6)*9}
+targets=targets.filter(t=>t.x> -110&&t.x<W+110);
+for(const c of civilians){
+ if(!c.safe&&c.fleeUntil&&elapsed>=c.fleeUntil){c.speed=c.pace||c.speed;c.fleeUntil=0;}
+ if(stepWalker(c,dt)){
+  c.done=true;if(c.threat?.prey===c)c.threat.prey=null;
+ }
+}
+civilians=civilians.filter(c=>!c.done);
+for(const z of zombies){
+ if(z.prey&&!z.prey.safe&&!z.prey.hit){
+  const c=z.prey,gap=(c.t-z.t)*z.path.length;
+  if(Math.abs(gap)>7)z.dir=gap>0?1:-1;
+  if(Math.abs(gap)<49&&!c.fleeUntil){
+   c.pace=c.speed;c.speed+=24/c.path.length;c.fleeUntil=elapsed+2.4;
+  }
+ }
+ z.done=stepWalker(z,dt);
+}
+zombies=zombies.filter(z=>!z.done);
+for(const c of civilians)if(!c.safe&&!zombies.includes(c.threat))rescue(c);
 for(let v of vehicles){v.age+=dt;if(!v.stopped)v.t+=dt*v.speed*v.dir;let a=onRoad(v.t,v.dir>0?1:0);v.x=a.x;v.y=a.y;v.s=a.s;if(v.police&&police&&police.state==='arriving'&&(v.t>=.55||v.stopped)){v.stopped=true;police.state='officer';police.x=v.x+v.s*1.4;police.y=v.y+7;police.s=v.s;police.age=0;nextPoliceShot=elapsed+4.5;show('Police warning — you have time to respond')}}
 vehicles=vehicles.filter(v=>v.stopped||(v.t>=-.1&&v.t<=1.1));for(let w of wrecks)w.age+=dt;
 if(police&&police.state==='officer'){police.age+=dt;if(elapsed>=nextPoliceShot){nextPoliceShot=elapsed+3.8;health=Math.max(0,health-8);damageFlash=.4;sfx('fire',.5);show('Under fire! Health '+health);if(health===0){updateHUD();finish(false);return}}}damageFlash=Math.max(0,damageFlash-dt);for(let p of particles){p.age+=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=dt*((p.type==='glass'||p.type==='porchGlass')?310:155);p.rot+=p.spin*dt}particles=particles.filter(p=>p.age<p.life);for(let e of effects)e.age+=dt;effects=effects.filter(e=>e.age<1.1);recoil=Math.max(0,recoil-dt*5.5);flash=Math.max(0,flash-dt);if(elapsed>messageAt)$('message').textContent='';if(elapsed>rescueUntil&&$('rescue-message').textContent)$('rescue-message').textContent='';updateHUD();checkMission()}
 function drone(t){ctx.save();ctx.translate(t.x,t.y);ctx.scale(t.s,t.s);ctx.lineWidth=.12;ctx.shadowColor='#ff7b3e';ctx.shadowBlur=10;ctx.strokeStyle='#c4ced3';ctx.fillStyle='#202b36';ctx.beginPath();ctx.ellipse(0,0,.68,.29,0,0,Math.PI*2);ctx.fill();ctx.stroke();ctx.shadowBlur=0;ctx.strokeStyle='#9aabb9';ctx.beginPath();ctx.moveTo(-.57,0);ctx.lineTo(-1,-.14);ctx.moveTo(.57,0);ctx.lineTo(1,-.14);ctx.stroke();for(let x of [-1,1]){ctx.strokeStyle='#d1dbe1';ctx.beginPath();ctx.ellipse(x,-.16,.43,.09,0,0,Math.PI*2);ctx.stroke();ctx.fillStyle='#f9b46a';ctx.beginPath();ctx.arc(x,-.1,.1,0,6.283);ctx.fill()}ctx.shadowColor='#fd8e45';ctx.shadowBlur=12;ctx.fillStyle='#ff9f5b';ctx.beginPath();ctx.arc(0,.03,.14+Math.sin(t.age*8)*.035,0,6.283);ctx.fill();ctx.restore()}
 function advanceGait(a,dt){
- const p=a.path,pace=a.speed*Math.hypot(p.x2-p.x1,p.y2-p.y1)/Math.max(10,a.s);
+ const pace=a.speed*a.path.length/Math.max(10,a.s);
  a.gait=((a.gait??a.phase??0)+dt*clamp(pace*8,4,22))%(Math.PI*2);
 }
-function exitVisibility(t,dir,end=1){return clamp((dir>0?end-t:t-(1-end))/.045,0,1)}
 function zombie(z){
- ctx.save();if(!z.prey||z.prey.safe||z.prey.hit)ctx.globalAlpha*=exitVisibility(z.t,z.dir);
+ ctx.save();
  movingFigure(z,true);ctx.restore();
 }
 function movingFigure(a,undead){
- const {path,dir}=a;
- const heading=dir*(path.x2-path.x1)>=0?1:-1;
- const goingAway=dir*(path.y2-path.y1)<0;
- const speed=a.speed;
+ const heading=a.dir*a.routeDX>=0?1:-1;
+ const goingAway=a.dir*a.routeDY<0;
  const phase=a.gait||0;
  // A full stride uses two planted steps, with the swing foot lifting in between.
- const energy=undead?.77:a.safe||speed>.04?1:.78;
+ const energy=undead?.77:a.safe||a.fleeUntil?1:.78;
  const crouch=undead?.07:0, bounce=(-.017-.023*Math.abs(Math.sin(phase)))*energy;
  const lean=undead?.15:.08*energy;
  function limb(points,color,width){
@@ -495,7 +588,7 @@ function drawBrokenDoor(door){if(door.metal){drawWarehouseGate(door);return;}if(
  ctx.restore();
 }
 function civilian(c){
- ctx.save();if(c.safe)ctx.globalAlpha*=exitVisibility(c.t,c.dir,.98);
+ ctx.save();
  movingFigure(c,false);ctx.translate(c.x,c.y);ctx.scale(c.s,c.s);
  ctx.fillStyle=c.safe?'#83ff9e':'#7de7ff';ctx.shadowColor=ctx.fillStyle;ctx.shadowBlur=10;
  ctx.beginPath();ctx.arc(0,-1.36,.105,0,6.283);ctx.fill();ctx.shadowBlur=0;
