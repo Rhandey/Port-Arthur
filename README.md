@@ -1,10 +1,10 @@
-# Stormwatch — Harbour Defence
+# Port Arthur
 
 A waterfront arcade defence game featuring dynamic storm scenery, moving targets and civilian rescue missions.
 
 ## Play
 
-Open `index.html` directly, or host this repository with GitHub Pages from the main branch and root directory.
+[Play Port Arthur](https://rhandey.github.io/Port-Arthur/), or open `index.html` directly.
 
 ## Controls
 
