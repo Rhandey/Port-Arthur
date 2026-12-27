@@ -923,19 +923,24 @@ function drawHeritageMailbox(){
  ctx.save();ctx.translate(x,y);ctx.rotate(.049);
  harbourGlow(1.2,.5,14.8,3.1,'#111b1b',.86);
  harbourGlow(6.0,-1.8,10,2.1,'#141b18',.63);
- // The pressed steel legs taper down from the cabinet like the old collection box.
- function leg(x,y,near){
-  const metal=ctx.createLinearGradient(x-1.8,0,x+1.55,0);
-  metal.addColorStop(0,near?'#a63f35':'#552629');
-  metal.addColorStop(.60,near?'#80312f':'#482328');metal.addColorStop(1,'#372126');
-  carFace([[x-1.77,y-7.35],[x+1.42,y-7.08],[x+.71,y+.56],[x-.40,y+.77]],metal);
-  if(near){
-   ctx.strokeStyle='#cb78618c';ctx.lineWidth=.34;ctx.beginPath();
-   ctx.moveTo(x-1.38,y-6.85);ctx.lineTo(x-.46,y+.41);ctx.stroke();
-   ctx.fillStyle='#b4805c';ctx.fillRect(x-.62,y-.25,.58,.82);
-  }
+ // Four cast feet. From the street, the house-side pair sit higher in perspective
+ // and emerge from under the cabinet instead of lining up behind the nearer pair.
+ function leg(x,y,near,lean){
+  const root=x-lean,top=y-(near?8.25:10.4),w=near?1.75:1.68;
+  const metal=ctx.createLinearGradient(root-w,0,root+w,0);
+  metal.addColorStop(0,near?'#d07559':'#b55947');
+  metal.addColorStop(.28,near?'#ae4a3b':'#a44339');
+  metal.addColorStop(.71,near?'#87332e':'#7d332d');
+  metal.addColorStop(1,near?'#512a29':'#492a29');
+  const foot=[[root-w,top],[root+w,top+.21],[x+.67,y-.02],[x+.46,y+.47],[x-.56,y+.43],[x-.84,y-.14]];
+  harbourGlow(x+.05,y+.45,1.9,.66,'#121915',near?.65:.44);
+  carFace(foot,metal);
+  ctx.lineWidth=near?.38:.44;ctx.strokeStyle=near?'#d795739f':'#e18d739d';
+  ctx.beginPath();ctx.moveTo(root-w+.39,top+1.26);ctx.lineTo(x-.44,y-.40);ctx.stroke();
+  ctx.fillStyle=near?'#c49774':'#a97558';ctx.fillRect(x-.56,y-.15,.86,.50);
+  ctx.fillStyle='#592a286e';ctx.fillRect(x+.09,y-1.56,.33,.60);
  }
- leg(-1.5,-2.95,false);leg(10.7,-2.35,false);
+ leg(-2.04,-2.15,false,.38);leg(12.45,-.98,false,-.42);
  // Quarter view of the street-facing back and the barrel-shaped right side.
  const rear=[[-8.35,-26.0],[4.9,-24.9],[4.9,-6.9],[-8.33,-8.11]];
  const sidePath=()=>{
@@ -981,7 +986,7 @@ function drawHeritageMailbox(){
   ctx.fillStyle='#d5a473a5';ctx.fillRect(xx,yy,s,.43);
   ctx.fillStyle='#4d2b29aa';ctx.fillRect(xx+.21,yy+.47,s*.59,.39);
  }
- leg(-6.8,.68,true);leg(3.52,1.06,true);ctx.restore();
+ leg(-6.8,.68,true,.08);leg(3.52,1.06,true,-.06);ctx.restore();
 }
 function onHeritageMailbox(x,y){
  const dx=x-heritageMailbox.x,dy=y-heritageMailbox.y,a=.049;
