@@ -359,8 +359,12 @@ function paintParkedGlass(w){
  });
 }
 function lightParkedHood(car,x,y){
- const xs=car.hood.map(v=>v[0]),scale=clamp((Math.max(...xs)-Math.min(...xs))*.86,14,29);
+ const xs=car.hood.map(v=>v[0]),left=Math.min(...xs),right=Math.max(...xs);
+ const width=right-left,scale=clamp(width*.86,14,29);
  const f=makeCarBurn({x,y,s:scale,dir:1,roadAngle:.05});
+ // The fire sits on the photographed hood, independently of the full-size smoke plume.
+ f.flameBed={x:(left+right)*.5,y:car.hood.reduce((sum,p)=>sum+p[1],0)/car.hood.length,
+  squeeze:Math.min(.65,width*.42/(69*scale/40)),height:.87};
  f.at=elapsed;f.age=0;f.hood=true;car.flare=f;
  const d=scale/25;
  for(let i=0;i<47;i++){
@@ -1851,7 +1855,12 @@ function fireOnCar(w,heavy){
  if(a>=25)return;
  const t=a+w.seed,heat=clamp((13.1-a)/7.3,0,1);
  const initial=Math.max(0,1-a/(w.hood?.59:.49));
- ctx.save();vehicleLocal(w);
+ ctx.save();
+ if(w.flameBed){
+  const bed=w.flameBed;
+  ctx.translate(bed.x,bed.y);ctx.rotate(w.roadAngle??0);
+  ctx.scale(w.s/40*bed.squeeze,w.s/40*bed.height);
+ }else vehicleLocal(w);
  if(heat){
   const flicker=.91+.09*Math.sin(a*17+w.seed);
   harbourGlow(0,2,71+initial*35,14+initial*13,'#da5729',(.36+initial*.49)*heat*flicker);
