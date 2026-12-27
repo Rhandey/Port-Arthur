@@ -906,55 +906,77 @@ function drawSwingingPorch(o){
 const heritageMailbox={x:655,y:1066};
 function drawHeritageMailbox(){
  const {x,y}=heritageMailbox;
- ctx.save();ctx.translate(x,y);ctx.rotate(.068);
- harbourGlow(1.5,.2,14.8,3.8,'#10201a',.76);
- harbourGlow(5.4,.9,10.5,2.0,'#111a19',.47);
- // Short cast brackets sit under the cabinet; each has a little flared foot.
- function foot(x,top,bottom,front){
-  const m=front?'#662e2b':'#402628';
-  const f=ctx.createLinearGradient(x-1.2,0,x+1.15,0);
-  f.addColorStop(0,front?'#813e34':'#513030');f.addColorStop(.58,m);f.addColorStop(1,'#2a2424');
-  carFace([[x-1.17,top],[x+1.12,top+.2],[x+1.04,bottom-.55],[x+1.61,bottom+.15],
-   [x-1.72,bottom+.09],[x-1.20,bottom-.64]],f);
+ ctx.save();ctx.translate(x,y);ctx.rotate(.049);
+ harbourGlow(1.2,.5,14.8,3.1,'#111b1b',.86);
+ harbourGlow(6.0,-1.8,10,2.1,'#141b18',.63);
+ // The pressed steel legs taper down from the cabinet like the old collection box.
+ function leg(x,y,near){
+  const metal=ctx.createLinearGradient(x-1.8,0,x+1.55,0);
+  metal.addColorStop(0,near?'#a63f35':'#552629');
+  metal.addColorStop(.60,near?'#80312f':'#482328');metal.addColorStop(1,'#372126');
+  carFace([[x-1.77,y-7.35],[x+1.42,y-7.08],[x+.71,y+.56],[x-.40,y+.77]],metal);
+  if(near){
+   ctx.strokeStyle='#cb78618c';ctx.lineWidth=.34;ctx.beginPath();
+   ctx.moveTo(x-1.38,y-6.85);ctx.lineTo(x-.46,y+.41);ctx.stroke();
+   ctx.fillStyle='#b4805c';ctx.fillRect(x-.62,y-.25,.58,.82);
+  }
  }
- foot(-1.72,-10.4,-4,false);foot(11.45,-10.4,-3.95,false);
- // One continuous rolled metal roof, pulled back toward the house.
- const hood=ctx.createLinearGradient(-7.9,-27,11.6,-9);
- hood.addColorStop(0,'#b05e4b');hood.addColorStop(.32,'#ad4d3f');
- hood.addColorStop(.55,'#8d392f');hood.addColorStop(.85,'#632c2d');hood.addColorStop(1,'#412529');
- ctx.beginPath();ctx.moveTo(-8.65,-18.15);
- ctx.bezierCurveTo(-8.65,-25,-4.78,-29.15,.32,-29.74);
- ctx.lineTo(6.6,-33.14);
- ctx.bezierCurveTo(11.69,-33.65,15.11,-29.32,15.18,-23.21);
- ctx.lineTo(15.25,-11.32);ctx.lineTo(8.56,-7.02);ctx.lineTo(-8.58,-8.36);ctx.closePath();
- ctx.fillStyle=hood;ctx.fill();
- const back=ctx.createLinearGradient(-9,-28,9,-5);
- back.addColorStop(0,'#a05245');back.addColorStop(.36,'#953e35');back.addColorStop(.75,'#742f2e');back.addColorStop(1,'#562a2c');
- ctx.beginPath();ctx.moveTo(-8.58,-8.7);ctx.lineTo(-8.65,-18.15);
- ctx.bezierCurveTo(-8.72,-24.42,-5.42,-29.5,.32,-29.74);
- ctx.bezierCurveTo(5.51,-29.91,8.81,-25.37,8.82,-19.28);
- ctx.lineTo(8.81,-8.15);ctx.quadraticCurveTo(8.82,-7.16,7.71,-7.11);
- ctx.lineTo(-7.63,-8.25);ctx.quadraticCurveTo(-8.58,-8.21,-8.58,-8.7);ctx.closePath();ctx.fillStyle=back;ctx.fill();
- ctx.strokeStyle='#d39677a1';ctx.lineWidth=.56;ctx.lineCap='round';ctx.beginPath();
- ctx.moveTo(-8.14,-19.13);ctx.bezierCurveTo(-7.87,-24.96,-4.21,-28.9,.24,-29.17);
- ctx.bezierCurveTo(3.43,-29.29,5.26,-27.79,6.81,-25.41);ctx.stroke();
- ctx.strokeStyle='#502527c7';ctx.lineWidth=.65;ctx.beginPath();
- ctx.moveTo(8.45,-20.3);ctx.lineTo(8.44,-8.47);ctx.lineTo(-7.7,-9.42);ctx.stroke();
- ctx.strokeStyle='#ce917969';ctx.lineWidth=.49;ctx.beginPath();ctx.moveTo(-7.1,-10);ctx.lineTo(6.2,-9.22);ctx.stroke();
- // No door or slot faces the road; only two small fasteners and weathered enamel.
- ctx.fillStyle='#d49b7b7f';for(const [x,y] of [[-6.9,-10.37],[6.79,-9.7]]){ctx.beginPath();ctx.arc(x,y,.43,0,6.283);ctx.fill();}
- ctx.strokeStyle='#4f25263c';ctx.lineWidth=.32;ctx.beginPath();ctx.moveTo(-4.5,-17.9);ctx.lineTo(-4.24,-13.7);
- ctx.moveTo(2.86,-18.4);ctx.lineTo(3,-14.34);ctx.stroke();
- foot(-6.46,-8.36,.82,true);foot(6.32,-7.7,1.20,true);
- ctx.restore();
+ leg(-1.5,-2.95,false);leg(10.7,-2.35,false);
+ // Quarter view of the street-facing back and the barrel-shaped right side.
+ const rear=[[-8.35,-26.0],[4.9,-24.9],[4.9,-6.9],[-8.33,-8.11]];
+ const sidePath=()=>{
+  ctx.beginPath();ctx.moveTo(4.9,-6.9);ctx.lineTo(4.9,-24.9);
+  ctx.bezierCurveTo(5.55,-30.5,7.89,-34.2,10.66,-34.7);
+  ctx.bezierCurveTo(13.45,-34.8,15.2,-31.4,15.12,-26.3);
+  ctx.lineTo(15.03,-11.5);ctx.closePath();
+ };
+ const right=ctx.createLinearGradient(5,-27,14,-10);
+ right.addColorStop(0,'#a6463e');right.addColorStop(.46,'#9c352f');right.addColorStop(.81,'#892a2a');right.addColorStop(1,'#66252b');
+ sidePath();ctx.fillStyle=right;ctx.fill();
+ const cap=ctx.createLinearGradient(-3,-35,1,-24);
+ cap.addColorStop(0,'#c75e4b');cap.addColorStop(.36,'#bd4c3c');cap.addColorStop(.74,'#a43a31');cap.addColorStop(1,'#812b2b');
+ ctx.beginPath();ctx.moveTo(-8.35,-26.0);ctx.bezierCurveTo(-7.65,-31.6,-5.33,-35.25,-2.65,-35.8);
+ ctx.lineTo(10.66,-34.7);ctx.bezierCurveTo(7.89,-34.2,5.55,-30.5,4.9,-24.9);ctx.closePath();
+ ctx.fillStyle=cap;ctx.fill();
+ const back=ctx.createLinearGradient(-7.6,-26,5.1,-6.1);
+ back.addColorStop(0,'#b9473b');back.addColorStop(.43,'#aa352f');
+ back.addColorStop(.77,'#942b2a');back.addColorStop(1,'#762729');carFace(rear,back);
+ // Faint grime streaks and small exposed primer chips. The slot and handle are on the hidden face.
+ function wear(draw,extent,salt){
+  ctx.save();draw();ctx.clip();
+  const [l,t,r,b]=extent;
+  for(let i=0;i<47;i++){
+   const u=(Math.sin((i+salt)*91.73)*4625.916)%1,v=(Math.sin((i+salt)*31.77)*821.51)%1;
+   const xx=l+(r-l)*Math.abs(u),yy=t+(b-t)*Math.abs(v);
+   if(i%5===0){ctx.fillStyle='#4d242848';ctx.fillRect(xx,yy,.25,1.5+Math.abs(u)*2.6);}
+   else{ctx.fillStyle=i%3===0?'#e3a77771':i%3===1?'#57272b6a':'#dd866349';
+    ctx.fillRect(xx,yy,.23+Math.abs(v)*.47,.23+Math.abs(u)*.57);}
+  }
+  ctx.restore();
+ }
+ wear(()=>polyPath(ctx,rear),[-8.2,-25,5,-7.4],3);
+ wear(sidePath,[5.3,-32,15,-10.9],72);
+ ctx.lineCap='round';
+ ctx.strokeStyle='#d28365a8';ctx.lineWidth=.42;ctx.beginPath();
+ ctx.moveTo(5.15,-25.25);ctx.bezierCurveTo(5.88,-30.57,8.12,-33.83,10.69,-34.31);
+ ctx.bezierCurveTo(12.79,-34.38,14.63,-31.83,14.7,-27.4);ctx.lineTo(14.65,-12.2);ctx.stroke();
+ ctx.strokeStyle='#552225a9';ctx.lineWidth=.66;ctx.beginPath();
+ ctx.moveTo(-8.1,-25.76);ctx.lineTo(4.8,-24.66);ctx.lineTo(4.67,-7.25);ctx.stroke();
+ carFace([[-8.32,-9.97],[4.89,-8.55],[15.04,-13.18],[15.03,-11.5],[4.9,-6.9],[-8.33,-8.11]],'#5b2f2a9e');
+ for(const [xx,yy,s] of [[-7.76,-9.66,.83],[-4.05,-9.2,.61],[3.64,-8.46,1.13],[6.45,-8.19,.74],[13.2,-11.16,.87],[-3.74,-34.7,.77]]){
+  ctx.fillStyle='#d5a473a5';ctx.fillRect(xx,yy,s,.43);
+  ctx.fillStyle='#4d2b29aa';ctx.fillRect(xx+.21,yy+.47,s*.59,.39);
+ }
+ leg(-6.8,.68,true);leg(3.52,1.06,true);ctx.restore();
 }
 function onHeritageMailbox(x,y){
- const dx=x-heritageMailbox.x,dy=y-heritageMailbox.y,a=.068;
+ const dx=x-heritageMailbox.x,dy=y-heritageMailbox.y,a=.049;
  const lx=dx*Math.cos(a)+dy*Math.sin(a),ly=dy*Math.cos(a)-dx*Math.sin(a);
- if(ly>=-21&&ly<=-7.1&&lx>=-8.8&&lx<=15.38)return true;
- if(ly< -21&&ly>=-33.5&&Math.hypot((lx-3.23)/12.65,(ly+21)/12.6)<=1)return true;
- return (ly>=-9&&ly<=2&&Math.min(Math.abs(lx+6.46),Math.abs(lx-6.32))<1.85)||
-  (ly>=-11&&ly<=-3&&Math.abs(lx-11.45)<1.68);
+ if(ly>=-24.8&&ly<=-6.8&&lx>=-8.5&&lx<=15.15)return true;
+ if(ly<-24.8&&ly>=-36.2&&lx>=-8.35&&lx<=15.16&&
+   (ly>=-28.6||Math.hypot((lx-3.1)/12.0,(ly+25.7)/10.8)<=1.08))return true;
+ return (ly>=-8.1&&ly<=2&&Math.min(Math.abs(lx+6.8),Math.abs(lx-3.52))<=1.8)||
+  (ly>=-11&&ly<=-1.55&&Math.abs(lx-10.7)<=1.65);
 }
 function ringHeritageMailbox(x,y){
  const dir=x<heritageMailbox.x+2?-1:1;
