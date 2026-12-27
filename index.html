@@ -918,6 +918,80 @@ function spawnZombie(initial=false){
 function burst(x,y,s,type){sfx(type,type==='drone'?.85:type==='glass'?.78:.62);const n=type==='drone'?38:type==='glass'?27:type==='zombie'?21:15;effects.push({x,y,s,age:0,type});for(let i=0;i<n;i++){let a=rand(0,Math.PI*2),speed=rand(45,235)*(type==='drone'?1.3:1),life=rand(.35,1.05);particles.push({x,y,vx:Math.cos(a)*speed,vy:Math.sin(a)*speed-35,age:0,life,s:rand(2,7),type,rot:rand(0,6.3),spin:rand(-8,8)})}}
 const CANNON_FLIGHT=.69;
 const facadeScars=[];
+let wallImpactSerial=0;
+const wallFinish={
+ siding:{lip:'#c2b19b',grain:'#866e59',pit:'#211f20',dust:'#cab6a2',chips:['#d5c5af','#b6a490','#796652']},
+ brick:{lip:'#b7907a',grain:'#774638',pit:'#251b19',dust:'#bd907c',chips:['#ad7760','#814f40','#c29d87']},
+ stone:{lip:'#b4b8b0',grain:'#7f8786',pit:'#20272a',dust:'#bdc3ba',chips:['#b9bcb1','#8d9994','#d6d5c6']}
+};
+function finishForWall(wall,y){
+ return wall.brick?'brick':wall.wood?(wall.brickBelow&&y>wall.brickBelow?'brick':'siding'):'stone';
+}
+function smallWallImpact(x,y,wall){
+ const depth=clamp((y-400)/650,0,1),material=finishForWall(wall,y);
+ const r=(1.70+depth*1.30)*rand(.88,1.10);
+ let mark=facadeScars.find(m=>m.wall===wall&&m.detail&&Math.hypot(m.x-x,m.y-y)<1.8+depth*1.2);
+ if(mark){mark.r=Math.min(3.15+depth*.65,mark.r+.27);mark.at=elapsed;}
+ else{
+  mark={x,y,r,wall,wood:material==='siding',at:elapsed,detail:true,material,
+   tilt:rand(-.27,.24),facet:Array.from({length:9},()=>rand(.74,1.19))};
+  addFacadeScar(mark);
+ }
+ const serial=++wallImpactSerial, spark=material==='siding'?serial%11===0:serial%4===0;
+ mark.motion={x,y,seed:rand(0,6.28),spark,
+  bits:Array.from({length:material==='siding'?9:11},(_,i)=>({vx:rand(-52,57),vy:rand(-61,-18),
+   spin:rand(-12,12),r:rand(.55,1.5)*(0.68+depth*.4),life:rand(.22,.60),i}))};
+}
+function drawSmallWallMark(m){
+ const r=m.r,f=wallFinish[m.material], siding=m.material==='siding';
+ ctx.rotate(m.tilt);ctx.scale(siding?1.12:1,siding?.75:.88);
+ const smudge=ctx.createRadialGradient(0,0,0,0,0,r*1.87);
+ smudge.addColorStop(0,'#191514b8');smudge.addColorStop(.43,'#21191662');smudge.addColorStop(1,'#1b181400');
+ ctx.fillStyle=smudge;ctx.fillRect(-r*2,-r*2,r*4,r*4);
+ const shape=m.facet.map((q,i)=>{const a=i*Math.PI*2/m.facet.length;return [Math.cos(a)*q*r,Math.sin(a)*q*r];});
+ polyPath(ctx,shape);ctx.fillStyle=f.grain;ctx.fill();
+ const g=ctx.createLinearGradient(-r,-r,r,r);
+ g.addColorStop(0,f.pit);g.addColorStop(.58,'#141617');g.addColorStop(1,f.grain);
+ polyPath(ctx,shape.map(([x,y])=>[x*.68-r*.06,y*.68-r*.08]));ctx.fillStyle=g;ctx.fill();
+ // Only the broken lower lip catches light, not a ring around the whole hole.
+ ctx.beginPath();ctx.moveTo(...shape[2]);ctx.lineTo(...shape[3]);ctx.lineTo(...shape[4]);
+ ctx.strokeStyle=f.lip;ctx.lineWidth=.45;ctx.globalAlpha=.68;ctx.stroke();
+ ctx.globalAlpha=.53;ctx.strokeStyle=f.grain;ctx.lineWidth=.44;ctx.beginPath();
+ if(siding){
+  ctx.moveTo(-r*.75,-r*.33);ctx.lineTo(-r*2,-r*.20);
+  ctx.moveTo(r*.69,r*.19);ctx.lineTo(r*1.66,r*.13);
+ }else{
+  for(const i of [0,3,6]){const [x,y]=shape[i];ctx.moveTo(x,y);ctx.lineTo(x*1.30-y*.14,y*1.28+x*.10);}
+ }
+ ctx.stroke();
+}
+function drawSmallWallDebris(m){
+ const a=elapsed-m.at;if(!m.motion||a>=.68)return;
+ const {x,y,bits,seed,spark}=m.motion,f=wallFinish[m.material],r=m.r;
+ for(let i=0;i<4;i++){
+  const u=(a-i*.022)/(.27+i*.055);if(u<0||u>1)continue;
+  const size=(r+2.2)*(1+u*.91);
+  harbourGlow(x+(i-1.6)*u*10+a*4,y-7*u-i*.65,size,size*.68,f.dust,(1-u)*.31);
+ }
+ for(const b of bits){
+  const u=a/b.life;if(u>=1)continue;
+  const s=b.r;ctx.save();ctx.translate(x+b.vx*a,y+b.vy*a+101*a*a);
+  ctx.rotate(seed+b.i+b.spin*a);ctx.globalAlpha=(1-u)*.91;
+  const verts=m.material==='siding'?[[-s*2,-s*.28],[s*1.68,-s*.58],[s*1.29,s*.31],[-s*.52,s*.52]]:
+   [[-s,0],[-s*.41,-s*.91],[s*.76,-s*.62],[s*.91,s*.23],[s*.20,s*.84]];
+  polyPath(ctx,verts);ctx.fillStyle=f.chips[b.i%3];ctx.fill();ctx.restore();
+ }
+ if(spark&&a<.18){
+  const q=1-a/.18;
+  harbourGlow(x,y,8*q+2,6*q+2,'#ffc878',q*.54);
+  ctx.save();ctx.globalAlpha=q*.94;ctx.lineCap='round';ctx.lineWidth=.78;
+  for(let i=0;i<4;i++){
+   const dir=seed+i*1.42,l=(.07+a)*((i%2===0)?73:49),dx=Math.cos(dir),dy=Math.sin(dir);
+   ctx.strokeStyle=i%2?'#ffad57':'#ffedc7';ctx.beginPath();ctx.moveTo(x+dx*l*.47,y+dy*l*.47);
+   ctx.lineTo(x+dx*l,y+dy*l);ctx.stroke();
+  }ctx.restore();
+ }
+}
 const cannonFlashes=[];
 const MAIN_STREET_TRIM=[
  {name:'Eaves',poly:[[235,843],[420,851],[420,859],[235,852]]},
@@ -939,8 +1013,7 @@ function chipHouseTrim(x,y){
  if(facadeScars.some(m=>m.wall===part&&Math.hypot(m.x-x,m.y-y)<6)){
   show('Already splintered');return true;
  }
- addFacadeScar({x,y,r:5,wall:part,wood:true,at:elapsed});
- sceneryChips(x,y,14,'wood');sfx('impact',.55);
+ smallWallImpact(x,y,part);sfx('impact',.55);
  show(part.name+' splintered');return true;
 }
 function addFacadeScar(mark){
@@ -950,17 +1023,14 @@ function addFacadeScar(mark){
 function chipHouseWall(x,y){
  const wall=arcadeFacades.find(k=>withinShape(x,y,k.poly));
  if(!wall)return false;
- const depth=clamp((y-400)/650,0,1);
- const found=facadeScars.find(m=>m.wall===wall&&!m.blast&&Math.hypot(m.x-x,m.y-y)<2+depth*1.2);
- if(found){found.r=Math.min(2.0+depth*1.75,found.r+.32);found.at=elapsed;}
- else addFacadeScar({x,y,r:1.14+depth*1.24,wall,wood:!!wall.wood,at:elapsed});
- sceneryChips(x,y,wall.wood?11:13,wall.wood?'wood':'stone');sfx('impact',.50);
- show(wall.wood?'Hole in siding':'Masonry chipped');return true;
+ smallWallImpact(x,y,wall);sfx('impact',.50);
+ const material=finishForWall(wall,y);
+ show(material==='siding'?'Hole in siding':material==='brick'?'Brick chipped':'Masonry chipped');return true;
 }
 const arcadeFacades=[
  {poly:[[242,853],[414,861],[416,977],[243,969]],wood:true},
  {poly:[[423,859],[549,818],[543,913],[426,978]],wood:true},
- {poly:[[689,950],[786,953],[788,1008],[685,1004]],wood:true},
+ {poly:[[689,950],[786,953],[788,1008],[685,1004]],wood:true,brickBelow:950},
  {poly:[[1344,1040],[1458,1047],[1457,1099],[1343,1093]],wood:true},
  {poly:[[1945,1028],[2048,1036],[2047,1076],[1940,1071]],wood:true},
  {poly:[[2169,1063],[2310,1072],[2310,1127],[2167,1121]]},
@@ -975,16 +1045,16 @@ const arcadeFacades=[
  {poly:[[1390,562],[1477,563],[1477,584],[1390,583]]},
  {poly:[[435,882],[457,877],[457,954],[433,953]],wood:true},
  {poly:[[739,896],[788,901],[790,934],[738,930]],wood:true},
- {poly:[[1562,963],[1597,965],[1594,1052],[1560,1051]],wood:true},
+ {poly:[[1562,963],[1597,965],[1594,1052],[1560,1051]],wood:true,brick:true},
  {poly:[[1627,966],[1698,971],[1697,1060],[1628,1057]],wood:true},
  {poly:[[1757,1019],[1848,1022],[1848,1098],[1756,1097]]},
  {poly:[[1915,1018],[1958,1022],[1959,1052],[1916,1048]],wood:true},
  {poly:[[2198,1022],[2240,1025],[2241,1057],[2199,1054]],wood:true},
  {poly:[[1583,438],[1640,440],[1642,478],[1583,476]]},
  {poly:[[695,934],[756,860],[793,893],[787,932]],wood:true},
- {poly:[[791,951],[851,926],[850,992],[792,1011]],wood:true},
+ {poly:[[791,951],[851,926],[850,992],[792,1011]],wood:true,brickBelow:955},
  {poly:[[1352,994],[1392,952],[1447,990],[1445,1008],[1354,1004]],wood:true},
- {poly:[[1555,955],[1621,957],[1624,1062],[1554,1060]],wood:true},
+ {poly:[[1555,955],[1621,957],[1624,1062],[1554,1060]],wood:true,brickBelow:962},
  {poly:[[1761,999],[1909,1010],[1908,1068],[1760,1057]],wood:true},
  {poly:[[1925,1024],[1944,1026],[1940,1071],[1922,1067]],wood:true},
  {poly:[[2145,1005],[2311,1011],[2311,1060],[2157,1053]],wood:true},
@@ -1019,17 +1089,9 @@ function drawFacadeScars(){
   ctx.save();
   if(m.wall){polyPath(ctx,m.wall.poly);ctx.clip();}
   ctx.translate(m.x,m.y);const r=m.r;
-  if(!m.blast&&!m.wall?.trim){
-   // Ordinary rounds leave a small, dark pit with a fleck of chipped paint.
-   ctx.rotate(-.27+Math.sin(m.x+m.y)*.40);
-   const edge=m.wood?'#b99d7abc':'#b8bab0b4';
-   ctx.fillStyle=m.wood?'#625037':'#6e7371';
-   polyPath(ctx,[[-r*1.18,-r*.18],[-r*.59,-r*.86],[r*.14,-r*.68],[r*.66,-r*.81],
-    [r*1.09,-r*.10],[r*.68,r*.65],[r*.08,r*.78],[-r*.77,r*.46]]);ctx.fill();
-   ctx.fillStyle='#1a1918';ctx.beginPath();ctx.ellipse(-r*.05,-r*.02,r*.73,r*.55,.11,0,Math.PI*2);ctx.fill();
-   ctx.lineWidth=.42;ctx.strokeStyle=edge;ctx.beginPath();
-   ctx.moveTo(-r*.84,r*.28);ctx.lineTo(-r*.36,r*.66);ctx.lineTo(r*.20,r*.68);ctx.stroke();
-   ctx.restore();continue;
+  if(m.detail){
+   drawSmallWallMark(m);ctx.restore();
+   drawSmallWallDebris(m);continue;
   }
   if(m.wall?.trim){
    ctx.fillStyle='#171418';
@@ -1146,7 +1208,7 @@ function drawCannonballs(magnification){
   ctx.fillStyle='#fff0cf';ctx.beginPath();ctx.arc(p.x-size*.33,p.y-size*.32,size*.23,0,Math.PI*2);ctx.fill();ctx.restore();
  }
 }
-function initialize(){unlockSound();resetHarbour();resetPhotoProps();resetStreetCorner();keys={};score=0;round=1;weaponIndex=0;magazines=WEAPONS.map(w=>w.cap);ammo=magazines[0];fireHeld=false;cam={x:W/2,y:H/2,z:1};shotMark=null;cannonballs=[];cannonFlashes.length=0;facadeScars.length=0;leafBursts.length=0;startledBirds.length=0;flockCooldown.clear();flockSerial=0;syncWeapon();time=60;started=true;running=true;paused=false;finished=false;scoped=false;setScopeLevel(3);reloadAt=0;fireAt=0;spawnAt=0;hitCount=0;shots=0;elapsed=0;flash=0;targets=[];effects=[];zombies=[];particles=[];for(let p of allPanes)p.broken=false;for(let d of allDoors)d.hp=2;zombieCount=0;droneCount=0;glassCount=0;recoil=0;civilians=[];vehicles=[];wrecks=[];police=null;trafficSerial=0;policeNoticeUntil=0;$('police-notice').hidden=true;rescued=0;lost=0;health=100;carCount=0;damageFlash=0;civSpawnAt=8;carSpawnAt=5;nextPoliceShot=0;aim={x:W*.51,y:H*.29};for(let i=0;i<4;i++){spawn(true);spawnZombie(true)};newCivilian(true);newCivilian(true);spawnCar(true);spawnCar(true);spawnCar(true);$('overlay').classList.add('hidden');show('Mission active');updateHUD()}
+function initialize(){unlockSound();resetHarbour();resetPhotoProps();resetStreetCorner();keys={};score=0;round=1;weaponIndex=0;magazines=WEAPONS.map(w=>w.cap);ammo=magazines[0];fireHeld=false;cam={x:W/2,y:H/2,z:1};shotMark=null;cannonballs=[];cannonFlashes.length=0;facadeScars.length=0;wallImpactSerial=0;leafBursts.length=0;startledBirds.length=0;flockCooldown.clear();flockSerial=0;syncWeapon();time=60;started=true;running=true;paused=false;finished=false;scoped=false;setScopeLevel(3);reloadAt=0;fireAt=0;spawnAt=0;hitCount=0;shots=0;elapsed=0;flash=0;targets=[];effects=[];zombies=[];particles=[];for(let p of allPanes)p.broken=false;for(let d of allDoors)d.hp=2;zombieCount=0;droneCount=0;glassCount=0;recoil=0;civilians=[];vehicles=[];wrecks=[];police=null;trafficSerial=0;policeNoticeUntil=0;$('police-notice').hidden=true;rescued=0;lost=0;health=100;carCount=0;damageFlash=0;civSpawnAt=8;carSpawnAt=5;nextPoliceShot=0;aim={x:W*.51,y:H*.29};for(let i=0;i<4;i++){spawn(true);spawnZombie(true)};newCivilian(true);newCivilian(true);spawnCar(true);spawnCar(true);spawnCar(true);$('overlay').classList.add('hidden');show('Mission active');updateHUD()}
 function show(s){$('message').textContent=s;messageAt=elapsed+2}
 function updateHUD(){let goals=[['rescued',rescued,GOALS.rescued],['zombieGoal',zombieCount,GOALS.zombies],['droneGoal',droneCount,GOALS.drones]];for(let [id,n,total] of goals){const el=$(id);el.textContent=Math.min(n,total)+'/'+total;el.style.color=n>=total?'#8effad':id==='rescued'?'#83e5ff':'#e5eaf0'}$('health').textContent=health;$('health').style.color=health<35?'#ff7777':'#a8e4b5';$('score').textContent=score;$('ammo').textContent=reloadAt?'…':ammo}
 function checkMission(){if(!running)return;if(health<=0){finish(false);return}if(rescued>=GOALS.rescued&&zombieCount>=GOALS.zombies&&droneCount>=GOALS.drones)finish(true)}
