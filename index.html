@@ -966,7 +966,7 @@ function updateDelivery(dt){
  porchParcels=porchParcels.filter(p=>p.burstAt==null||elapsed-p.burstAt<4.4);
  const e=deliveryEvent;
  if(!e){
-  if(elapsed<deliveryDue||porchParcels.filter(p=>p.burstAt==null).length>=2)return;
+  if(elapsed<deliveryDue||porchVisit||porchParcels.some(p=>p.burstAt===null))return;
   const t=1.09;
   if(vehicles.some(v=>v.dir===-1&&Math.abs(v.t-t)<.115))return;
   if(vehicles.some(v=>v.dir===-1&&v.stopped&&v.t>porchDelivery.stopT+.06)){
@@ -1069,7 +1069,7 @@ function parcelOrCourierHit(x,y){
  }
  return false;
 }
-const PARCEL_WAIT=120;
+const PARCEL_WAIT=45;
 let porchVisit=null;
 function updatePorchVisit(){
  if(!porchVisit){
