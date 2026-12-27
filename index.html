@@ -2650,20 +2650,34 @@ function vehicleLocal(v){
  ctx.translate(v.x,v.y);ctx.scale(v.s/40,v.s/40);ctx.rotate(v.roadAngle??.081);ctx.scale(v.dir,1);
 }
 function cruiserPulse(v){return .5+.5*Math.sin(v.age*Math.PI*3.6);}
+// Lamp centres live on each painted vehicle, in the same coordinates as its body.
+function trafficLamps(v,m=model(v)){
+ const w=m.w;
+ if(v.kind==='delivery')return {near:[w-1,-15,6,3.2],far:[w+4,-22,4,2.5],tail:[-w+3,-15,5.5,3.2]};
+ if(v.kind==='van')return {near:[w-1,-18,6,3.2],far:[w+4,-26,4,2.5],tail:[-w+3,-17,5,3.8]};
+ return {near:[w-1,-16,6,3.2],far:[w+4,-23,4,2.5],tail:[-w+3,-16,5.5,3.2]};
+}
 function trafficLight(v){
- const m=model(v),w=m.w;
+ const lamps=trafficLamps(v);
  ctx.save();vehicleLocal(v);
- // Paint the light on the wet road, below the figures and car bodies.
- const beam=ctx.createLinearGradient(w,0,w+100,0);
- beam.addColorStop(0,'#ffe2a657');beam.addColorStop(.34,'#ffe1ac38');beam.addColorStop(1,'#ffeac000');
- ctx.fillStyle=beam;ctx.beginPath();ctx.moveTo(w-5,-7);ctx.quadraticCurveTo(w+42,-18,w+90,-17);ctx.quadraticCurveTo(w+115,-10,w+106,11);ctx.quadraticCurveTo(w+57,20,w-4,6);ctx.closePath();ctx.fill();
- harbourGlow(w+22,9,53,9,'#ffe7bd',.42);
- harbourGlow(-w-9,7,28,6,'#ff654d',.31+v.brake*.38);
- for(let j=0;j<4;j++)harbourGlow(w+10+j*10,8+j*2,13+j*5,1.5,'#ffecca',.2-j*.035);
+ // Draw wet-road spill behind the body, but aim each beam from its own lens.
+ for(const [lamp,reach,spread,opacity] of [[lamps.far,99,10,.48],[lamps.near,106,14,.76]]){
+  const [x,y]=lamp;
+  const beam=ctx.createLinearGradient(x,y,x+reach,y+16);
+  beam.addColorStop(0,'#ffe5b076');beam.addColorStop(.26,'#ffe2aa52');beam.addColorStop(1,'#ffeac000');
+  ctx.save();ctx.globalAlpha*=opacity;ctx.fillStyle=beam;ctx.beginPath();
+  ctx.moveTo(x-.7,y-1.1);
+  ctx.quadraticCurveTo(x+reach*.55,y-spread*.31,x+reach,y+14-spread);
+  ctx.quadraticCurveTo(x+reach+8,y+14,x+reach,y+14+spread);
+  ctx.quadraticCurveTo(x+reach*.45,y+8,x-.7,y+1.1);ctx.closePath();ctx.fill();ctx.restore();
+ }
+ const [fx,fy]=lamps.near,[tx,ty]=lamps.tail;
+ harbourGlow(fx+28,fy+23,35,4.2,'#ffe7bd',.29);
+ harbourGlow(tx-10,ty+21,20,3.8,'#ff654d',.23+v.brake*.31);
  if(v.police){
   const p=cruiserPulse(v);
-  harbourGlow(-24,8,75,19,'#ff3042',.38+.55*p);
-  harbourGlow(27,7,77,20,'#308bff',.93-.55*p);
+  harbourGlow(-7,8,65,17,'#ff3042',.38+.55*p);
+  harbourGlow(7,7,65,17,'#308bff',.93-.55*p);
  }
  ctx.restore();
 }
@@ -2691,6 +2705,11 @@ function carDraw(v,wreck=false){
  roof.addColorStop(0,'#b9c5cb');roof.addColorStop(.48,color);roof.addColorStop(1,'#6a777f');
  const glass=ctx.createLinearGradient(0,-h-3,0,-13);
  glass.addColorStop(0,'#889fad');glass.addColorStop(.48,'#344c5b');glass.addColorStop(1,'#182633');
+ if(isTruck||isVan){
+  // Front fascia closes the gap between the near and far corners.
+  const top=isTruck?-18:-22;
+  carFace([[w-2,top],[w+4,top-7],[w+7,top+1],[w,-8]],'#2e3b43');
+ }
  if(isTruck){
   carFace([[-w,-h],[1,-h],[1,-8],[-w,-8]],body);
   carFace([[-w,-h],[1,-h],[10,-h-8],[-w+9,-h-8]],roof);
@@ -2746,11 +2765,14 @@ function carDraw(v,wreck=false){
  ctx.strokeStyle='#d4e2e168';ctx.lineWidth=1;ctx.beginPath();
  ctx.moveTo(-w+5,-13);ctx.lineTo(-w+18,-14);ctx.moveTo(w-17,-13);ctx.lineTo(w-4,-13);ctx.stroke();
  if(!wreck){
-  // White lamps always lead along local +x, and the red lamps trail along -x.
-  harbourGlow(w-1,-17,12,6,'#fff0c3',.61);
-  ctx.fillStyle='#fff8e5';ctx.fillRect(w-6,-18,7,3.3);ctx.fillRect(w+3,-24,4,2.7);
-  harbourGlow(-w+2,-16,7+v.brake*6,5,'#ff5346',.33+v.brake*.44);
-  ctx.fillStyle=v.brake>.45?'#ff8b78':'#ef544a';ctx.fillRect(-w+1,-19,6,3.3);
+  const {near,far,tail}=trafficLamps(v,m);
+  for(const [x,y,lensW,lensH] of [far,near]){
+   harbourGlow(x,y,lensW*1.32,4.3,'#fff0c3',.61);
+   ctx.fillStyle='#fff8e5';ctx.fillRect(x-lensW/2,y-lensH/2,lensW,lensH);
+  }
+  const [x,y,lensW,lensH]=tail;
+  harbourGlow(x,y,6+v.brake*5,4.2,'#ff5346',.33+v.brake*.44);
+  ctx.fillStyle=v.brake>.45?'#ff8b78':'#ef544a';ctx.fillRect(x-lensW/2,y-lensH/2,lensW,lensH);
   if(v.police){
    ctx.fillStyle='#284568';ctx.fillRect(-24,-20,49,9);
    ctx.save();ctx.translate(0,-13);ctx.scale(v.dir,1);ctx.fillStyle='#edf6fd';ctx.font='bold 7px system-ui';ctx.textAlign='center';ctx.fillText('POLICE',0,0);ctx.restore();
