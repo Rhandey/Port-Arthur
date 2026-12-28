@@ -1,3 +1,4 @@
+// Refresh the installed game after the Regent Variety foreground fix.
 const CACHE='port-arthur-v37';
 const ASSETS=['./','./index.html','./manifest.webmanifest','./favicon.png','./icon-192.png','./icon-512.png','./apple-touch-icon.png'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(ASSETS)).then(()=>self.skipWaiting())));
