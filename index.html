@@ -1088,16 +1088,79 @@ function spawnRoute(initial,pair=false){
  }
  return options.length?pick(options):null;
 }
+// Footprints are ground-space, independent of the scope or drawn sprite height.
+const parkedFootprints=photoCars.map(({body})=>{
+ const xs=body.map(p=>p[0]),ys=body.map(p=>p[1]);
+ const left=Math.min(...xs),right=Math.max(...xs),low=Math.max(...ys),high=Math.min(...ys);
+ return {x:(left+right)/2,y:low-(low-high)*.25,rx:(right-left)*.48,ry:(low-high)*.28};
+});
+function streetPeople(){
+ return [deliveryEvent?.courier,porchVisit?.actor,residentErrand?.actor,neighbourErrand?.actor].filter(a=>a&&(a.alpha??1)>.08);
+}
+function streetRoom(p,actor,bike=false,ownVan=null,look=0){
+ const rx=p.s*(bike?.57:.25),ry=p.s*(bike?.22:.17);
+ let room=4;
+ const body=(x,y,w,h)=>{room=Math.min(room,Math.hypot((p.x-x)/(w+rx),(p.y-y)/(h+ry)));};
+ for(const v of vehicles){
+  if(v===ownVan)continue;
+  const x=v.x+v.dir*(v.pace||0)*2150*look,y=v.y+(x-v.x)*Math.tan(v.roadAngle||0);
+  body(x,y-4,halfCar(v)+4,10*v.s/40);
+ }
+ for(const b of parkedFootprints)body(b.x,b.y,b.rx,b.ry);
+ for(const a of [...civilians,...zombies,...streetPeople(),neighborhoodBike]){
+  if(!a||a===actor||a.done||(a.alpha??1)<.08)continue;
+  body(a.x,a.y,a.s*(a===neighborhoodBike?.57:.25),a.s*(a===neighborhoodBike?.22:.17));
+ }
+ return room;
+}
+function streetCurve(base,offset){
+ const len=Math.hypot(base.routeDX,base.routeDY)||1;
+ return {...base,x:base.x-base.routeDY/len*offset,y:base.y+base.routeDX/len*offset};
+}
+function findStreetStep(actor,base,ahead,dt,width,bike=false,ownVan=null){
+ const old=actor.streetOffset||0;
+ const offsets=[0,old,...[.38,.68,1].flatMap(k=>[width*k,-width*k])];
+ let best=null,grade=Infinity;
+ for(const target of offsets){
+  // Ease into the passing lane rather than sliding a whole footpath width in a frame.
+  const offset=old+clamp(target-old,-dt*(bike?82:64),dt*(bike?82:64));
+  const p=streetCurve(base,offset);
+  const current=streetRoom(p,actor,bike,ownVan);
+  if(current<1)continue;
+  const preview=streetRoom(streetCurve(ahead,target),actor,bike,ownVan,.28);
+  const cost=Math.abs(target)*.029+Math.abs(target-old)*.015+
+    (target*(actor.dir||1)<0?.14:0)+Math.max(0,1.35-preview)*5+
+    Math.max(0,1.28-current)*4;
+  if(cost<grade){grade=cost;best={p,offset};}
+ }
+ return best;
+}
 function placeWalker(a){Object.assign(a,walkSpot(a.path,a.t));}
 function stepWalker(a,dt){
- a.age+=dt;advanceGait(a,dt);
- a.t+=dt*a.speed*a.dir;
- if(a.path.turnAtTop&&a.t>1&&a.dir>0){a.t=1;a.dir=-1;}
- placeWalker(a);
+ a.age+=dt;
+ let t=a.t+dt*a.speed*a.dir;
+ if(a.path.turnAtTop&&t>1&&a.dir>0){t=1;a.dir=-1;}
+ const base=walkSpot(a.path,t),ahead=walkSpot(a.path,t+a.speed*a.dir*.42);
+ // A corner crossing needs more room to pass in front of or behind a stopped car.
+ const crossing=a.path.turnAtTop&&base.x>240&&base.x<470;
+ const width=crossing?24+Math.min(48,(a.streetWait||0)*23):27;
+ let step=findStreetStep(a,base,ahead,dt,width);
+ if(step){
+  a.streetWait=Math.max(0,(a.streetWait||0)-dt*.7);a.t=t;a.streetOffset=step.offset;Object.assign(a,step.p);advanceGait(a,dt);
+ }else{
+  a.streetWait=(a.streetWait||0)+dt;
+  const here=walkSpot(a.path,a.t);
+  step=findStreetStep(a,here,ahead,dt,width);
+  if(step){const moved=Math.hypot(a.x-step.p.x,a.y-step.p.y);a.streetOffset=step.offset;Object.assign(a,step.p);if(moved>.1)advanceGait(a,dt*.6);}
+  a.gait=settleStride(a.gait??a.phase,dt);
+ }
  const dropped=a.dir>0?a.t>1:a.t<0;
  if(!dropped)return false;
- // Ignore the scope crop: retire only once beyond the actual game canvas.
- return a.x< -65||a.x>W+65||a.y>H+a.s*1.7;
+ return a.x < -65||a.x>W+65||a.y>H+a.s*1.7;
+}
+function settleStride(p,dt){
+ const neutral=Math.round(p/Math.PI)*Math.PI;
+ return p+clamp(neutral-p,-dt*9,dt*9);
 }
 const clamp=(x,l,h)=>Math.max(l,Math.min(h,x)),rand=(a,b)=>a+Math.random()*(b-a),pick=a=>a[Math.floor(Math.random()*a.length)];
 function resize(){let rect=canvas.getBoundingClientRect(),dpr=Math.min(devicePixelRatio||1,2);canvas.width=Math.round(rect.width*dpr);canvas.height=Math.round(rect.height*dpr)}
@@ -1672,16 +1735,26 @@ function updateNeighborhoodBike(dt){
  const tx=ex/l,ty=ey/l,curve=clamp((tx*r.hy-ty*r.hx)*3,-.23,.23);
  let want=(r.d>bikeRoute.marks[bikeRoute.marks.length-67]?59:112)+7*Math.sin(r.d*.018);
  want*=1-Math.abs(curve)*.78;
- for(const v of vehicles){
-  const gap=(v.x-r.x)*tx+(v.y-r.y)*ty,lateral=Math.abs((v.x-r.x)*ty-(v.y-r.y)*tx);
-  if(gap>0&&gap<halfCar(v)+74&&lateral<17)want=Math.min(want,Math.max(34,(v.dir*tx>.3?v.pace*2150:32)+Math.max(0,gap-halfCar(v)-25)*1.05));
+ const point=d=>{const [x,y,s]=sampleBike(d),a=sampleBike(d-4),b=sampleBike(d+8);
+  return {x,y,s,routeDX:b[0]-a[0],routeDY:b[1]-a[1]};};
+ const nextSpeed=r.speed+(want-r.speed)*(1-Math.exp(-dt*4.2));
+ const trial=Math.min(bikeRoute.length,r.d+dt*nextSpeed);
+ const width=trial>bikeRoute.length-100?7:37, look=point(r.d+52);
+ r.dir=1;
+ let pass=findStreetStep(r,point(trial),look,dt,width,true);
+ let step=0;
+ if(pass){step=trial-r.d;r.d=trial;r.speed=nextSpeed;}
+ else{r.speed=Math.max(0,r.speed-280*dt);pass=findStreetStep(r,point(r.d),look,dt,width,true);}
+ if(pass){
+  const dx=pass.p.x-r.x,dy=pass.p.y-r.y;
+  const steer=clamp((pass.offset-(r.streetOffset||0))*2,-.36,.36);
+  r.streetOffset=pass.offset;
+  ({x:r.x,y:r.y,s:r.s}=pass.p);
+  r.hx+=(tx-ty*steer-r.hx)*Math.min(1,dt*11);r.hy+=(ty+tx*steer-r.hy)*Math.min(1,dt*11);
+  r.bank+=(curve+steer*.22-r.bank)*Math.min(1,dt*8);
+  r.wheel+=Math.hypot(dx,dy)/(r.s*.23);
  }
- r.speed+=(want-r.speed)*(1-Math.exp(-dt*4.2));const step=dt*r.speed;
- r.d+=step;r.wheel+=step/(r.s*.23);
  r.crank+=step/(r.s*.31)*(r.speed<70?.74:.98);
- r.hx+=(tx-r.hx)*Math.min(1,dt*11);r.hy+=(ty-r.hy)*Math.min(1,dt*11);
- r.bank+=(curve-r.bank)*Math.min(1,dt*8);
- [r.x,r.y,r.s]=sampleBike(r.d);
  // Last few pixels are under the eave at the dark back of the driveway.
  r.alpha=clamp((bikeRoute.length-r.d)/14,0,1);
  if(r.d>=bikeRoute.length)neighborhoodBike=null;
@@ -1749,6 +1822,30 @@ function drawNeighborhoodBike(b){
  oval(rear[0]-.067*span,rear[1]-.24,.032,.022,'#da654d');
  ctx.restore();
 }
+function stepTownActor(event,key,animate,dt,anchor,ownVan=null){
+ const before=event?.[key];
+ const phase=event?.phase,at=event?.at;
+ animate();
+ if(!event||!before||!event[key]||event.phase!==phase||event.at!==at)return;
+ const p=event[key];
+ if(anchor(p,before))return;
+ const len=Math.hypot(p.routeDX,p.routeDY)||1,dir=p.dir||1;
+ const ahead={...p,x:p.x+p.routeDX/len*dir*22,y:p.y+p.routeDY/len*dir*22};
+ event[key]=before;
+ const step=findStreetStep(before,p,ahead,dt,20,false,ownVan);
+ if(step){event[key]={...step.p,streetOffset:step.offset};return;}
+ event[key]={...before,gait:settleStride(before.gait,dt)};
+ if(key==='courier')event.visitAt+=dt;else event.at+=dt;
+}
+function updateTownActors(dt){
+ const holds=(p,b)=>p.posting!=null||p.bend>.18||p.alpha<.97||
+  (Math.abs(p.x-b.x)+Math.abs(p.y-b.y)<.01&&Math.abs(b.streetOffset||0)<1);
+ stepTownActor(deliveryEvent,'courier',()=>updateDelivery(dt),dt,
+  (p,b)=>holds(p,b)||Math.abs(p.x-deliveryEvent.van.x)<halfCar(deliveryEvent.van)*.72,deliveryEvent?.van);
+ updatePorchVisit();
+ stepTownActor(residentErrand,'actor',updateResidentErrand,dt,holds);
+ stepTownActor(neighbourErrand,'actor',updateNeighbourErrand,dt,holds);
+}
 function updateTraffic(dt){
  for(const dir of [-1,1]){
   const lane=vehicles.filter(v=>v.dir===dir).sort((a,b)=>dir*(b.x-a.x));
@@ -1761,22 +1858,25 @@ function updateTraffic(dt){
     limit=Math.max(0,gap-16)/2150;
     want=Math.min(want,(lead.pace||0)+Math.max(0,gap-24)/1450);
    }
-   if(!v.police)for(const c of civilians){
-    const d=(c.x-v.x)*dir-halfCar(v);
-    if(d>=0&&d<90&&Math.abs(c.y-v.y)<15)want=Math.min(want,v.speed*clamp(d/80,.08,1));
+   for(const a of [...civilians,...zombies,...streetPeople(),neighborhoodBike]){
+    if(!a||a.done||(a.alpha??1)<.08)continue;
+    if(a===deliveryEvent?.courier&&v===deliveryEvent.van)continue;
+    const cyclist=a===neighborhoodBike;
+    const roadY=v.y+(a.x-v.x)*Math.tan(v.roadAngle||0)-4;
+    const lateral=Math.abs(a.y-roadY);
+    const clearance=a.s*(cyclist?.22:.17)+10*v.s/40+1.5;
+    if(lateral>=clearance)continue;
+    const reach=(halfCar(v)+a.s*(cyclist?.57:.25)+6)*Math.sqrt(1-(lateral/clearance)**2);
+    const gap=(a.x-v.x)*dir;
+    if(gap<0||gap>reach+126)continue;
+    const free=Math.max(0,gap-reach);
+    want=Math.min(want,Math.sqrt(free*214)/2150);
+    limit=Math.min(limit,free/2150);
    }
    if(v.deliveryRun){
     const distance=Math.max(0,v.t-porchDelivery.stopT);
     want=Math.min(want,Math.max(.009,Math.sqrt(distance)*.27));
     limit=Math.min(limit,distance);
-   }
-   const cyclist=neighborhoodBike;
-   if(cyclist&&Math.abs(cyclist.y-v.y)<19&&!v.deliveryParked){
-    const gap=(cyclist.x-v.x)*dir-halfCar(v)-cyclist.s*.64;
-    if(gap>-10&&gap<75){
-     const goingSame=dir>0&&cyclist.hx>.46;
-     want=Math.min(want,goingSame?cyclist.speed/2150+Math.max(0,gap-28)/1600:v.speed*clamp(gap/72,.08,1));
-    }
    }
    const before=v.pace;
    v.pace+=(want-v.pace)*(1-Math.exp(-dt*(want<v.pace?7:2.6)));
@@ -2392,7 +2492,7 @@ for(const z of zombies){
 }
 zombies=zombies.filter(z=>!z.done);
 for(const c of civilians)if(!c.safe&&!zombies.includes(c.threat))rescue(c);
-updateNeighborhoodBike(dt);updateTraffic(dt);updateDelivery(dt);updatePorchVisit();updateResidentErrand();updateNeighbourErrand();for(const w of wrecks)w.age+=dt;wrecks=wrecks.filter(w=>w.age<CAR_SCAR_LIFE);if(elapsed>policeNoticeUntil)$('police-notice').hidden=true;
+updateNeighborhoodBike(dt);updateTraffic(dt);updateTownActors(dt);for(const w of wrecks)w.age+=dt;wrecks=wrecks.filter(w=>w.age<CAR_SCAR_LIFE);if(elapsed>policeNoticeUntil)$('police-notice').hidden=true;
 if(police&&police.state==='officer'){advanceOfficers(dt);if(!watchingTown&&elapsed>=nextPoliceShot){nextPoliceShot=elapsed+3.8;health=Math.max(0,health-8);damageFlash=.4;sfx('fire',.5);show('Under fire! Health '+health);if(health===0){updateHUD();finish(false);return}}}damageFlash=Math.max(0,damageFlash-dt);for(let p of particles){p.age+=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=dt*((p.type==='glass'||p.type==='porchGlass')?310:155);p.rot=(p.type==='hydroSpark'||p.type==='hoodSpark'||p.type==='mailGlint')?Math.atan2(p.vy,p.vx):p.rot+p.spin*dt}particles=particles.filter(p=>p.age<p.life);for(let e of effects)e.age+=dt;effects=effects.filter(e=>e.age<1.1);recoil=Math.max(0,recoil-dt*5.5);flash=Math.max(0,flash-dt);if(elapsed>messageAt)$('message').textContent='';if(elapsed>rescueUntil&&$('rescue-message').textContent)$('rescue-message').textContent='';updateHUD();checkMission()}
 // Keep the trail in world space so Wide and Scope see the same wisps.
 function advanceUfos(dt){
