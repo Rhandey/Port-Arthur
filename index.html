@@ -1097,10 +1097,19 @@ const parkedFootprints=photoCars.map(({body})=>{
 function streetPeople(){
  return [deliveryEvent?.courier,porchVisit?.actor,residentErrand?.actor,neighbourErrand?.actor].filter(a=>a&&(a.alpha??1)>.08);
 }
-function streetRoom(p,actor,bike=false,ownVan=null,look=0){
+// Evaluate each footprint independently: a walker already caught in an overlap may
+// move out of it, but must not enter another footprint or deepen the overlap.
+function streetRoom(p,actor,bike=false,ownVan=null,look=0,from=null){
  const rx=p.s*(bike?.57:.25),ry=p.s*(bike?.22:.17);
  let room=4;
- const body=(x,y,w,h)=>{room=Math.min(room,Math.hypot((p.x-x)/(w+rx),(p.y-y)/(h+ry)));};
+ const body=(x,y,w,h)=>{
+  const d=Math.hypot((p.x-x)/(w+rx),(p.y-y)/(h+ry));
+  if(from&&d<1){
+   const prior=Math.hypot((from.x-x)/(w+from.s*(bike?.57:.25)),(from.y-y)/(h+from.s*(bike?.22:.17)));
+   if(prior<1&&d>prior+.0001){room=Math.min(room,1.001);return;}
+  }
+  room=Math.min(room,d);
+ };
  for(const v of vehicles){
   if(v===ownVan)continue;
   const x=v.x+v.dir*(v.pace||0)*2150*look,y=v.y+(x-v.x)*Math.tan(v.roadAngle||0);
@@ -1118,20 +1127,29 @@ function streetCurve(base,offset){
  return {...base,x:base.x-base.routeDY/len*offset,y:base.y+base.routeDX/len*offset};
 }
 function findStreetStep(actor,base,ahead,dt,width,bike=false,ownVan=null){
- const old=actor.streetOffset||0;
- const offsets=[0,old,...[.38,.68,1].flatMap(k=>[width*k,-width*k])];
+ const old=actor.streetOffset||0,dir=actor.dir||1;
+ const offsets=[0,clamp(old,-width,width),...[.32,.55,.78,1].flatMap(k=>[width*k,-width*k])];
  let best=null,grade=Infinity;
  for(const target of offsets){
-  // Ease into the passing lane rather than sliding a whole footpath width in a frame.
   const offset=old+clamp(target-old,-dt*(bike?82:64),dt*(bike?82:64));
   const p=streetCurve(base,offset);
-  const current=streetRoom(p,actor,bike,ownVan);
+  const current=streetRoom(p,actor,bike,ownVan,0,actor);
   if(current<1)continue;
-  const preview=streetRoom(streetCurve(ahead,target),actor,bike,ownVan,.28);
-  const cost=Math.abs(target)*.029+Math.abs(target-old)*.015+
-    (target*(actor.dir||1)<0?.14:0)+Math.max(0,1.35-preview)*5+
-    Math.max(0,1.28-current)*4;
+  // Check the whole approach, not just a point beyond the person we're passing.
+  // Keep the chosen side until the space ahead is clear.
+  let preview=4;
+  for(const f of [.22,.5,.8,1]){
+   const mid={...ahead,x:base.x+(ahead.x-base.x)*f,y:base.y+(ahead.y-base.y)*f};
+   const lateral=offset+(target-offset)*Math.min(1,f*2.5);
+   preview=Math.min(preview,streetRoom(streetCurve(mid,lateral),actor,bike,ownVan,f*.28));
+  }
+  const crossing=old*target<0&&Math.abs(old)>2;
+  const cost=Math.abs(target)*.023+Math.abs(target-old)*.012+
+    (target*dir<0?.30:0)+(crossing?1.2:0)+Math.max(0,1.62-preview)*8+
+    Math.max(0,1.32-current)*3;
   if(cost<grade){grade=cost;best={p,offset};}
+  // Straight, clear walking is the common case; avoid the extra lane search.
+  if(target===0&&Math.abs(old)<.01&&preview>=1.62&&current>=1.32)return best;
  }
  return best;
 }
@@ -1143,7 +1161,7 @@ function stepWalker(a,dt){
  const base=walkSpot(a.path,t),ahead=walkSpot(a.path,t+a.speed*a.dir*.42);
  // A corner crossing needs more room to pass in front of or behind a stopped car.
  const crossing=a.path.turnAtTop&&base.x>240&&base.x<470;
- const width=crossing?24+Math.min(48,(a.streetWait||0)*23):27;
+ const width=crossing?24+Math.min(48,(a.streetWait||0)*23):27+Math.min(17,(a.streetWait||0)*8);
  let step=findStreetStep(a,base,ahead,dt,width);
  if(step){
   a.streetWait=Math.max(0,(a.streetWait||0)-dt*.7);a.t=t;a.streetOffset=step.offset;Object.assign(a,step.p);advanceGait(a,dt);
@@ -1151,8 +1169,17 @@ function stepWalker(a,dt){
   a.streetWait=(a.streetWait||0)+dt;
   const here=walkSpot(a.path,a.t);
   step=findStreetStep(a,here,ahead,dt,width);
-  if(step){const moved=Math.hypot(a.x-step.p.x,a.y-step.p.y);a.streetOffset=step.offset;Object.assign(a,step.p);if(moved>.1)advanceGait(a,dt*.6);}
-  a.gait=settleStride(a.gait??a.phase,dt);
+  if(!step||Math.hypot(a.x-step.p.x,a.y-step.p.y)<.05){
+   // If forward and sideways are both blocked, take a small step back to give
+   // the other pedestrian room. Keep the destination and resume once clear.
+   if(a.streetWait>.65){
+    const retreat=a.t-a.dir*Math.min(a.speed,30/a.path.length)*dt;
+    const back=findStreetStep(a,walkSpot(a.path,retreat),ahead,dt,width);
+    if(back){step=back;a.t=retreat;}
+   }
+  }
+  if(step){const moved=Math.hypot(a.x-step.p.x,a.y-step.p.y);a.streetOffset=step.offset;Object.assign(a,step.p);if(moved>.1)advanceGait(a,dt*.6);else a.gait=settleStride(a.gait??a.phase,dt);}
+  else a.gait=settleStride(a.gait??a.phase,dt);
  }
  const dropped=a.dir>0?a.t>1:a.t<0;
  if(!dropped)return false;
@@ -1739,12 +1766,25 @@ function updateNeighborhoodBike(dt){
   return {x,y,s,routeDX:b[0]-a[0],routeDY:b[1]-a[1]};};
  const nextSpeed=r.speed+(want-r.speed)*(1-Math.exp(-dt*4.2));
  const trial=Math.min(bikeRoute.length,r.d+dt*nextSpeed);
- const width=trial>bikeRoute.length-100?7:37, look=point(r.d+52);
+ const nearDrive=trial>bikeRoute.length-100;
+ const width=nearDrive?Math.max(7,Math.abs(r.streetOffset||0)+3):37, look=point(r.d+52);
  r.dir=1;
  let pass=findStreetStep(r,point(trial),look,dt,width,true);
  let step=0;
- if(pass){step=trial-r.d;r.d=trial;r.speed=nextSpeed;}
- else{r.speed=Math.max(0,r.speed-280*dt);pass=findStreetStep(r,point(r.d),look,dt,width,true);}
+ if(pass){step=trial-r.d;r.d=trial;r.speed=nextSpeed;r.streetWait=0;}
+ else{
+  r.speed=Math.max(0,r.speed-280*dt);
+  pass=findStreetStep(r,point(r.d),look,dt,width,true);
+  const waiting=!pass||Math.hypot(pass.p.x-r.x,pass.p.y-r.y)<.05;
+  r.streetWait=waiting?(r.streetWait||0)+dt:0;
+  if(waiting&&r.streetWait>.65){
+   // A car and the bike can wait at the same crossing. Ease the bicycle back
+   // from the crossing before trying again; never move it through a vehicle.
+   const back=Math.max(0,r.d-24*dt);
+   const retreat=findStreetStep(r,point(back),look,dt,Math.max(width,Math.abs(r.streetOffset||0)+6),true);
+   if(retreat){pass=retreat;step=back-r.d;r.d=back;}
+  }
+ }
  if(pass){
   const dx=pass.p.x-r.x,dy=pass.p.y-r.y;
   const steer=clamp((pass.offset-(r.streetOffset||0))*2,-.36,.36);
@@ -1832,9 +1872,14 @@ function stepTownActor(event,key,animate,dt,anchor,ownVan=null){
  const len=Math.hypot(p.routeDX,p.routeDY)||1,dir=p.dir||1;
  const ahead={...p,x:p.x+p.routeDX/len*dir*22,y:p.y+p.routeDY/len*dir*22};
  event[key]=before;
- const step=findStreetStep(before,p,ahead,dt,20,false,ownVan);
- if(step){event[key]={...step.p,streetOffset:step.offset};return;}
- event[key]={...before,gait:settleStride(before.gait,dt)};
+ const wait=before.streetWait||0;
+ const step=findStreetStep(before,p,ahead,dt,20+Math.min(12,wait*6),false,ownVan);
+ if(step){event[key]={...step.p,streetOffset:step.offset,streetWait:Math.max(0,wait-dt)};return;}
+ // The animation clock pauses, but lateral movement can still clear a narrow path.
+ const here=streetCurve(before,-(before.streetOffset||0));
+ const aside=findStreetStep(before,here,ahead,dt,20+Math.min(12,wait*6),false,ownVan);
+ event[key]=aside?{...aside.p,streetOffset:aside.offset,streetWait:wait+dt,gait:before.gait+dt*5}:
+  {...before,streetWait:wait+dt,gait:settleStride(before.gait,dt)};
  if(key==='courier')event.visitAt+=dt;else event.at+=dt;
 }
 function updateTownActors(dt){
