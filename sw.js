@@ -1,5 +1,5 @@
-// Refresh the installed game after deepening the night and adding tailpipe mist.
-const CACHE='port-arthur-v42';
+// Refresh the installed game after adding quiet town birds and street ambience.
+const CACHE='port-arthur-v43';
 const ASSETS=['./','./index.html','./manifest.webmanifest','./favicon.png','./icon-192.png','./icon-512.png','./apple-touch-icon.png'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(ASSETS)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('port-arthur-')&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
