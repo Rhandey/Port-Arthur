@@ -1247,7 +1247,7 @@ function spawnCar(initial=false){
  const first=trafficSerial%2===0?1:-1;
  for(const d of [first,-first]){
   const t=initial?[.22,.70,.48][trafficSerial%3]:(d>0?-.11:1.11);
-  if(vehicles.some(v=>v.dir===d&&Math.abs(v.t-t)<.09))continue;
+  if(vehicles.some(v=>v.dir===d&&Math.abs(v.t-t)<.09)||vehicles.filter(v=>v.dir===d&&!v.police).length>=4||vehicles.filter(v=>v.dir===d&&!v.stopped&&v.pace<.003).length>=2)continue;
   vehicles.push(makeVehicle(t,d,false,kind));trafficSerial++;return;
  }
 }
@@ -1288,12 +1288,13 @@ function updateDelivery(dt){
  const e=deliveryEvent;
  if(!e){
   if(elapsed<deliveryDue||porchVisit||porchParcels.some(p=>p.burstAt===null))return;
+  if(vehicles.filter(v=>!v.police).length>=6||vehicles.some(v=>v.specialDelivery)||refuseTruck?.road){deliveryDue=elapsed+5;return;}
   const t=1.09;
   if(vehicles.some(v=>v.dir===-1&&Math.abs(v.t-t)<.115))return;
   if(vehicles.some(v=>v.dir===-1&&v.stopped&&v.t>porchDelivery.stopT+.06)){
    deliveryDue=elapsed+5;return;
   }
-  const van=makeVehicle(t,-1,false,'delivery');van.color='#d4ccae';van.speed=.058;van.deliveryRun=true;
+  const van=makeVehicle(t,-1,false,'delivery');van.color='#d4ccae';van.speed=.058;van.deliveryRun=true;van.specialDelivery=true;
   vehicles.push(van);deliveryEvent={phase:'approach',van,spawnAt:elapsed,courier:null};return;
  }
  if(e.phase==='approach'){
@@ -1782,7 +1783,7 @@ function updateNeighborhoodBike(dt){
  const nextSpeed=r.speed+(want-r.speed)*(1-Math.exp(-dt*4.2));
  const trial=Math.min(bikeRoute.length,r.d+dt*nextSpeed);
  const nearDrive=trial>bikeRoute.length-100;
- const width=nearDrive?Math.max(7,Math.abs(r.streetOffset||0)+3):37, look=point(r.d+52);
+ const width=nearDrive?Math.max(7,Math.abs(r.streetOffset||0)+3):37+Math.min(15,(r.streetWait||0)*5), look=point(r.d+52);
  r.dir=1;
  let pass=findStreetStep(r,point(trial),look,dt,width,true);
  let step=0;
@@ -1795,7 +1796,7 @@ function updateNeighborhoodBike(dt){
   if(waiting&&r.streetWait>.65){
    // A car and the bike can wait at the same crossing. Ease the bicycle back
    // from the crossing before trying again; never move it through a vehicle.
-   const back=Math.max(0,r.d-24*dt);
+   const back=Math.max(0,r.d-(r.streetWait>3?45:24)*dt);
    const retreat=findStreetStep(r,point(back),look,dt,Math.max(width,Math.abs(r.streetOffset||0)+6),true);
    if(retreat){pass=retreat;step=back-r.d;r.d=back;}
   }
@@ -1912,7 +1913,7 @@ function updateTraffic(dt){
   for(let i=0;i<lane.length;i++){
    const v=lane[i],lead=lane[i-1];v.age+=dt;
    if(v.stopped||v.deliveryParked){v.pace=0;v.brake=1;continue;}
-   let want=v.speed*(.94+.08*Math.sin(elapsed*.65+v.phase)),limit=Infinity;
+   let want=v.speed*(.94+.08*Math.sin(elapsed*.65+v.phase)),limit=Infinity,blockedByWalker=false;
    if(lead){
     const gap=(lead.x-v.x)*dir-halfCar(lead)-halfCar(v);
     limit=Math.max(0,gap-16)/2150;
@@ -1930,7 +1931,7 @@ function updateTraffic(dt){
     const reach=(halfCar(v)+a.s*(cyclist?.57:.25)+6)*Math.sqrt(1-(lateral/clearance)**2);
     const gap=(a.x-v.x)*dir;
     if(gap<0||gap>reach+126)continue;
-    const free=Math.max(0,gap-reach);
+    const free=Math.max(0,gap-reach-13);if(free<3)blockedByWalker=true;
     want=Math.min(want,Math.sqrt(free*214)/2150);
     limit=Math.min(limit,free/2150);
    }
@@ -1938,6 +1939,20 @@ function updateTraffic(dt){
     const distance=Math.max(0,v.t-porchDelivery.stopT);
     want=Math.min(want,Math.max(.009,Math.sqrt(distance)*.27));
     limit=Math.min(limit,distance);
+   }
+   // A car that has stopped nose-to-nose with a walker should yield room,
+   // rather than wait for the pedestrian to move through its footprint.
+   v.crossWait=blockedByWalker&&v.pace<.004?(v.crossWait||0)+dt:Math.max(0,(v.crossWait||0)-dt*2);
+   const following=lane[i+1];
+   const rearGap=following?(v.x-following.x)*dir-halfCar(v)-halfCar(following):120;
+   if(v.crossWait>1.4&&rearGap>19&&!v.deliveryParked&&!v.stopped){
+    const back=Math.min(17*dt,Math.max(0,rearGap-19));
+    if(back>.001){
+     const dest=onRoad(v.t-dir*back/2150,dir>0?1:0);
+     const safe=[...civilians,...zombies,...streetPeople(),neighborhoodBike].every(a=>!a||a.done||(a.alpha??1)<.08||
+      Math.hypot((a.x-dest.x)/(halfCar(v)+a.s*.45),(a.y-dest.y+4)/(12*v.s/40+a.s*.23))>=1);
+     if(safe){v.t-=dir*back/2150;v.wheel-=back/7;Object.assign(v,dest);v.pace=0;v.brake=1;continue;}
+    }
    }
    const before=v.pace;
    v.pace+=(want-v.pace)*(1-Math.exp(-dt*(want<v.pace?7:2.6)));
@@ -3852,8 +3867,16 @@ function refuseTruckGap(v,goal,dt){
   const gap=v.x-a.x-63*v.s/40-halfCar(a)-15;
   step=Math.min(step,Math.max(0,gap));
  }
+ for(const a of [...civilians,...zombies,...streetPeople(),neighborhoodBike]){
+  if(!a||a===refuseWorker||a.done||(a.alpha??1)<.08)continue;
+  const lateral=Math.abs(a.y-trafficGroundRefuse(a.x));
+  if(lateral>25)continue;
+  const gap=v.x-a.x-63*v.s/40-a.s*.45-13;
+  if(v.x>a.x&&gap<step)step=Math.max(0,gap);
+ }
  return Math.max(0,step);
 }
+function trafficGroundRefuse(x){return onRoad((x-80)/2150,0).y-2}
 function updateRefuse(dt){
  if(refuseDone&&watchingTown&&elapsed-refuseMorning>=300){
  refuseMorning=elapsed-watchLightPhase();if(refuseMorning<=0||elapsed-refuseMorning>95)refuseMorning=elapsed;
