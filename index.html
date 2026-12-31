@@ -2425,7 +2425,7 @@ function drawCannonballs(magnification){
   ctx.fillStyle='#fff0cf';ctx.beginPath();ctx.arc(p.x-size*.33,p.y-size*.32,size*.23,0,Math.PI*2);ctx.fill();ctx.restore();
  }
 }
-function initialize(){unlockSound();resetHarbour();resetPhotoProps();resetStreetCorner();resetDeliveries();resetResidentErrand();resetNeighbourErrand();resetNeighborhoodBike();keys={};score=0;round=1;weaponIndex=0;magazines=WEAPONS.map(w=>w.cap);ammo=magazines[0];fireHeld=false;cam={x:W/2,y:H/2,z:1};shotMark=null;cannonballs=[];cannonFlashes.length=0;facadeScars.length=0;wallImpactSerial=0;leafBursts.length=0;startledBirds.length=0;flockCooldown.clear();flockSerial=0;syncWeapon();time=60;started=true;running=true;paused=false;finished=false;scoped=false;setScopeLevel(3);reloadAt=0;fireAt=0;spawnAt=0;hitCount=0;shots=0;elapsed=0;flash=0;targets=[];ufoSerial=0;ufoTrails.length=0;effects=[];zombies=[];particles=[];for(let p of allPanes)p.broken=false;for(let d of allDoors)d.hp=2;zombieCount=0;droneCount=0;glassCount=0;recoil=0;civilians=[];vehicles=[];wrecks=[];police=null;trafficSerial=0;policeNoticeUntil=0;$('police-notice').hidden=true;rescued=0;lost=0;health=100;carCount=0;damageFlash=0;civSpawnAt=8;carSpawnAt=5;nextPoliceShot=0;aim={x:W*.51,y:H*.29};for(let i=0;i<4;i++){spawn(true);spawnZombie(true)};newCivilian(true);newCivilian(true);spawnCar(true);spawnCar(true);spawnCar(true);$('overlay').classList.add('hidden');show('Mission active');updateHUD()}
+function initialize(){unlockSound();resetHarbour();resetPhotoProps();resetStreetCorner();resetDeliveries();resetResidentErrand();resetNeighbourErrand();resetNeighborhoodBike();tailpipeMist.length=0;keys={};score=0;round=1;weaponIndex=0;magazines=WEAPONS.map(w=>w.cap);ammo=magazines[0];fireHeld=false;cam={x:W/2,y:H/2,z:1};shotMark=null;cannonballs=[];cannonFlashes.length=0;facadeScars.length=0;wallImpactSerial=0;leafBursts.length=0;startledBirds.length=0;flockCooldown.clear();flockSerial=0;syncWeapon();time=60;started=true;running=true;paused=false;finished=false;scoped=false;setScopeLevel(3);reloadAt=0;fireAt=0;spawnAt=0;hitCount=0;shots=0;elapsed=0;flash=0;targets=[];ufoSerial=0;ufoTrails.length=0;effects=[];zombies=[];particles=[];for(let p of allPanes)p.broken=false;for(let d of allDoors)d.hp=2;zombieCount=0;droneCount=0;glassCount=0;recoil=0;civilians=[];vehicles=[];wrecks=[];police=null;trafficSerial=0;policeNoticeUntil=0;$('police-notice').hidden=true;rescued=0;lost=0;health=100;carCount=0;damageFlash=0;civSpawnAt=8;carSpawnAt=5;nextPoliceShot=0;aim={x:W*.51,y:H*.29};for(let i=0;i<4;i++){spawn(true);spawnZombie(true)};newCivilian(true);newCivilian(true);spawnCar(true);spawnCar(true);spawnCar(true);$('overlay').classList.add('hidden');show('Mission active');updateHUD()}
 function show(s){$('message').textContent=s;messageAt=elapsed+2}
 function updateHUD(){let goals=[['rescued',rescued,GOALS.rescued],['zombieGoal',zombieCount,GOALS.zombies],['droneGoal',droneCount,GOALS.drones]];for(let [id,n,total] of goals){const el=$(id);el.textContent=Math.min(n,total)+'/'+total;el.style.color=n>=total?'#8effad':id==='rescued'?'#83e5ff':'#e5eaf0'}$('health').textContent=health;$('health').style.color=health<35?'#ff7777':'#a8e4b5';$('score').textContent=score;$('ammo').textContent=reloadAt?'…':ammo}
 function checkMission(){if(watchingTown||!running)return;if(health<=0){finish(false);return}if(rescued>=GOALS.rescued&&zombieCount>=GOALS.zombies&&droneCount>=GOALS.drones)finish(true)}
@@ -2543,7 +2543,7 @@ for(const z of zombies){
 }
 zombies=zombies.filter(z=>!z.done);
 for(const c of civilians)if(!c.safe&&!zombies.includes(c.threat))rescue(c);
-updateNeighborhoodBike(dt);updateTraffic(dt);updateTownActors(dt);for(const w of wrecks)w.age+=dt;wrecks=wrecks.filter(w=>w.age<CAR_SCAR_LIFE);if(elapsed>policeNoticeUntil)$('police-notice').hidden=true;
+updateNeighborhoodBike(dt);updateTraffic(dt);updateTailpipeMist(dt);updateTownActors(dt);for(const w of wrecks)w.age+=dt;wrecks=wrecks.filter(w=>w.age<CAR_SCAR_LIFE);if(elapsed>policeNoticeUntil)$('police-notice').hidden=true;
 if(police&&police.state==='officer'){advanceOfficers(dt);if(!watchingTown&&elapsed>=nextPoliceShot){nextPoliceShot=elapsed+3.8;health=Math.max(0,health-8);damageFlash=.4;sfx('fire',.5);show('Under fire! Health '+health);if(health===0){updateHUD();finish(false);return}}}damageFlash=Math.max(0,damageFlash-dt);for(let p of particles){p.age+=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=dt*((p.type==='glass'||p.type==='porchGlass')?310:155);p.rot=(p.type==='hydroSpark'||p.type==='hoodSpark'||p.type==='mailGlint')?Math.atan2(p.vy,p.vx):p.rot+p.spin*dt}particles=particles.filter(p=>p.age<p.life);for(let e of effects)e.age+=dt;effects=effects.filter(e=>e.age<1.1);recoil=Math.max(0,recoil-dt*5.5);flash=Math.max(0,flash-dt);if(elapsed>messageAt)$('message').textContent='';if(elapsed>rescueUntil&&$('rescue-message').textContent)$('rescue-message').textContent='';updateHUD();checkMission()}
 // Keep the trail in world space so Wide and Scope see the same wisps.
 function advanceUfos(dt){
@@ -2808,6 +2808,70 @@ function trafficLamps(v,m=model(v)){
  if(v.kind==='van')return {near:[w-1,-18,6,3.2],far:[w+4,-26,4,2.5],tail:[-w+3,-17,5,3.8]};
  return {near:[w-1,-16,6,3.2],far:[w+4,-23,4,2.5],tail:[-w+3,-16,5.5,3.2]};
 }
+// Decorative tailpipe mist: world-space particles drift away from the moving
+// vehicle rather than sliding along with it. Never use a hood or wheel origin.
+const tailpipeMist=[];
+let tailpipeSprite=null;
+function tailpipeTexture(){
+ if(tailpipeSprite)return tailpipeSprite;
+ const c=document.createElement('canvas');c.width=c.height=64;
+ const g=c.getContext('2d'),fade=g.createRadialGradient(32,32,0,32,32,32);
+ fade.addColorStop(0,'#d5ddde');fade.addColorStop(.42,'#d5ddde88');fade.addColorStop(1,'#d5ddde00');
+ g.fillStyle=fade;g.fillRect(0,0,64,64);return tailpipeSprite=c;
+}
+function tailpipeLocal(v,m=model(v)){
+ return [-m.w-2.3,v.kind==='delivery'?-6.2:v.kind==='van'?-6.0:-5.8];
+}
+function vehiclePoint(v,x,y){
+ const s=v.s/40,a=v.roadAngle??.081,c=Math.cos(a),sn=Math.sin(a),u=x*v.dir;
+ return {x:v.x+s*(u*c-y*sn),y:v.y+s*(u*sn+y*c)};
+}
+function emitTailpipeMist(v){
+ const [x,y]=tailpipeLocal(v),p=vehiclePoint(v,x,y),s=v.s/40;
+ const st=v.pace<.006,seed=(v.phase||0)+(v.exhaustSerial||0)*2.399963;
+ v.exhaustSerial=(v.exhaustSerial||0)+1;
+ const a=v.roadAngle??.081;
+ tailpipeMist.push({x:p.x,y:p.y,s,age:0,life:(st?1.15:.88)+.20*(.5+.5*Math.sin(seed)),
+  vx:-v.dir*Math.cos(a)*(st?3.0:10)*s+Math.sin(seed)*1.4,
+  vy:-v.dir*Math.sin(a)*(st?3.0:10)*s-(4.8+Math.sin(seed)*1.7)*s,seed,st});
+}
+function updateTailpipeMist(dt){
+ for(const p of tailpipeMist){p.age+=dt;p.x+=p.vx*dt;p.y+=(p.vy-7.0*p.age*p.s+Math.sin(p.seed+p.age*5)*1.8*p.s)*dt;}
+ for(let i=tailpipeMist.length-1;i>=0;i--)if(tailpipeMist[i].age>=tailpipeMist[i].life)tailpipeMist.splice(i,1);
+ for(const v of vehicles){
+  // A delivery van waiting while the courier works can idle; damaged vehicles
+  // keep their existing, separate hood-smoke effect instead.
+  if(v.hp!==2||(v.stopped&&!v.deliveryParked))continue;
+  v.exhaustClock=(v.exhaustClock??.05)-dt;
+  if(v.exhaustClock<=0){emitTailpipeMist(v);v.exhaustClock=v.pace<.006?.16:.048;}
+ }
+ if(tailpipeMist.length>132)tailpipeMist.splice(0,tailpipeMist.length-132);
+}
+function drawTailpipeMist(){
+ for(const p of tailpipeMist){
+  const t=p.age/p.life,spread=(2.7+6.5*t)*p.s;
+  const a=(p.st?.45:.63)*(1-t)**1.45*(.86+.14*Math.min(1,t*9));
+  // Several soft little wisps, not grey circles or big clouds.
+  ctx.save();ctx.translate(p.x,p.y);ctx.rotate(Math.sin(p.seed+t)*.18);
+  for(let k=0;k<2;k++){
+   const q=p.seed+k*2.7,dx=Math.sin(q)*spread*.26,dy=Math.cos(q)*spread*.22,
+    r=spread*(k?.66:1);
+   const rx=r*(p.st?1.18:2.12),ry=r*.80;
+   ctx.globalAlpha=a*(k?.56:1);ctx.drawImage(tailpipeTexture(),dx-rx,dy-ry,rx*2,ry*2);
+  }
+  ctx.restore();
+ }
+}
+function drawTailpipe(v){
+ const [x,y]=tailpipeLocal(v);
+ // Recessed short pipe under the rear bumper, including its dark open end.
+ ctx.save();ctx.lineCap='round';ctx.strokeStyle='#263036';ctx.lineWidth=3.0;
+ ctx.beginPath();ctx.moveTo(x+6,y-.4);ctx.lineTo(x,y);ctx.stroke();
+ ctx.strokeStyle='#899399';ctx.lineWidth=1.1;
+ ctx.beginPath();ctx.moveTo(x+5,y-.95);ctx.lineTo(x+.6,y-.75);ctx.stroke();
+ ctx.fillStyle='#20282b';ctx.beginPath();ctx.ellipse(x,y,1,1.25,0,0,6.283);ctx.fill();ctx.restore();
+}
+
 function trafficLight(v){
  const lamps=trafficLamps(v);
  ctx.save();vehicleLocal(v);
@@ -2911,7 +2975,7 @@ function carDraw(v,wreck=false){
   ctx.fillStyle='#b7bbbb';ctx.fillRect(-24,-19,5,1.25);ctx.fillRect(-7,-19,5,1.25);
  }
  if(v.dent)paintVehicleDent(v.dent);
- for(const x of m.ax)tire(x,-6,false);
+ for(const x of m.ax)tire(x,-6,false);if(!wreck)drawTailpipe(v);
  // Cool bodywork highlights and a small far lamp add depth without covering the road.
  ctx.strokeStyle='#d4e2e168';ctx.lineWidth=1;ctx.beginPath();
  ctx.moveTo(-w+5,-13);ctx.lineTo(-w+18,-14);ctx.moveTo(w-17,-13);ctx.lineTo(w-4,-13);ctx.stroke();
@@ -3405,36 +3469,61 @@ function drawDuskAtmosphere(){
  const n=duskAmount();
  if(n<=.001)return;
  ctx.save();
- // Cool blue shadows rather than a heavy black veil. The town remains legible.
+ // Deep night sky, dark houses and roads, with local luminous lamps.
  const g=ctx.createLinearGradient(0,0,0,H);
- g.addColorStop(0,'rgba(3,10,25,'+(.61*n)+')');
- g.addColorStop(.26,'rgba(7,20,39,'+(.49*n)+')');
- g.addColorStop(.58,'rgba(8,20,35,'+(.43*n)+')');
- g.addColorStop(1,'rgba(10,20,32,'+(.35*n)+')');
+ g.addColorStop(0,'rgba(1,4,13,'+(.88*n)+')');
+ g.addColorStop(.26,'rgba(3,9,22,'+(.77*n)+')');
+ g.addColorStop(.58,'rgba(4,11,23,'+(.67*n)+')');
+ g.addColorStop(1,'rgba(6,12,21,'+(.59*n)+')');
  ctx.fillStyle=g;ctx.fillRect(0,0,W,H);ctx.restore();
  // Preserve the little golden light sources against the cooler street.
  for(const l of townStreetLamps){
   const v=streetLampLevel(l);if(v<.001)continue;
   const s=l.scale;
   ctx.save();ctx.globalCompositeOperation='screen';
-  harbourGlow(l.x,l.y,26*s,22*s,'#ffcb78',.33*v);
-  harbourGlow(l.x,l.y+1.1*s,12*s,9*s,'#ffc16d',.62*v);
+  harbourGlow(l.x,l.y,31*s,26*s,'#ffcb78',.40*v);
+  harbourGlow(l.x,l.y+1.1*s,13*s,10*s,'#ffc16d',.68*v);
   harbourGlow(l.x,l.y+1.5*s,6*s,3.6*s,'#ffdc9d',.82*v);
   ctx.globalAlpha=.94*v;ctx.fillStyle='#fff0c7';
   ctx.beginPath();ctx.ellipse(l.x,l.y+.7*s,3.2*s,1.25*s,.10*l.dir,0,6.283);ctx.fill();
   ctx.restore();
  }
- // Respect the existing rooms' individual on/off schedule and broken panes.
- for(const room of eveningRooms){
-  const v=roomBrightness(room,elapsed);if(v<.01)continue;
-  for(const p of room.panes){
-   if(p.broken)continue;
-   harbourGlow(p.cx,p.cy,Math.max(2,(p.right-p.left)*.85),Math.max(3,(p.bottom-p.top)*.75),'#e8b56c',n*v*.22);
-  }
+ // Bring back the highlights in the light pools, not the whole pavement.
+ for(const l of townStreetLamps){
+  const v=streetLampLevel(l);if(v<.001)continue;
+  ctx.save();ctx.globalCompositeOperation='screen';
+  polyPath(ctx,l.side?duskSideRoad:duskMainRoad);ctx.clip();
+  harbourGlow(l.groundX,l.groundY,l.rx*.71,l.ry*1.22,'#d9a060',n*v*.20);
+  harbourGlow(l.groundX,l.groundY+l.ry*.45,l.rx*.29,l.ry*1.48,'#ffbc68',n*v*.19);
+  ctx.restore();
  }
+ // Keep real illuminated panes bright; do not light broken or switched-off rooms.
+ const levels=new Map();
+ for(const room of eveningRooms){const level=roomBrightness(room,elapsed);for(const p of room.panes)levels.set(p,level);}
+ ctx.save();ctx.globalCompositeOperation='screen';
+ for(const p of allPanes){
+  const v=levels.has(p)?levels.get(p):p.warm||housePanes.includes(p)&&p.id>=4?1:0;
+  if(p.broken||v<.01)continue;
+  ctx.save();polyPath(ctx,p.poly);ctx.clip();ctx.fillStyle='rgba(255,183,88,'+(n*v*.29)+')';
+  ctx.fillRect(p.left,p.top,p.right-p.left,p.bottom-p.top);ctx.restore();
+  harbourGlow(p.cx,p.cy,Math.max(2,(p.right-p.left)*.65),Math.max(3,(p.bottom-p.top)*.65),'#e8b56c',n*v*.10);
+ }
+ ctx.restore();
+ // Restore the vehicle lamp lenses without painting through the foreground roof.
+ ctx.save();ctx.beginPath();ctx.rect(0,0,W,H);ctx.moveTo(...foregroundRoofShape[0]);
+ for(const q of foregroundRoofShape.slice(1))ctx.lineTo(...q);
+ ctx.closePath();ctx.clip('evenodd');ctx.globalCompositeOperation='screen';
+ for(const v of vehicles){
+  ctx.save();vehicleLocal(v);
+  const {near,far,tail}=trafficLamps(v);
+  for(const [x,y,w,h] of [near,far])harbourGlow(x,y,w*1.6,h*2.1,'#fff1c7',n*.65);
+  harbourGlow(tail[0],tail[1],7+v.brake*4,4.5,'#ff6855',n*(.43+v.brake*.25));
+  ctx.restore();
+ }
+ ctx.restore();
 }
 
-function sceneDraw(viewZoom){if(image.complete&&image.naturalWidth){ctx.drawImage(image,0,0,W,H);drawWeather()}else{ctx.fillStyle='#14212e';ctx.fillRect(0,0,W,H)}drawHarbour();drawRegentVariety();drawFences();drawPhotoProps();for(const v of vehicles)trafficLight(v);drawStreetCorner();drawDuskLampFixtures();drawStreetLampPools();drawPorchLights();drawFacadeScars();drawWallSmoke();drawEveningRooms();for(const d of allDoors)if(d.hp<2||d.metal)drawBrokenDoor(d);for(const p of allPanes)if(p.broken)drawBrokenPane(p);let layers=[...zombies.map(o=>({o,k:'zombie'})),...civilians.map(o=>({o,k:'civilian'})),...vehicles.map(o=>({o,k:'vehicle'})),...wrecks.map((o,i)=>({o,k:'wreck',heavy:i>=wrecks.length-4}))];layers.push({o:heritageMailbox,k:'mailbox'},{o:regentPole,k:'regent-pole'});if(neighborhoodBike)layers.push({o:neighborhoodBike,k:'bicycle'});if(deliveryEvent?.courier)layers.push({o:deliveryEvent.courier,k:'courier'});if(porchVisit?.actor)layers.push({o:porchVisit.actor,k:'resident'});if(residentErrand?.actor)layers.push({o:residentErrand.actor,k:'errand'});if(neighbourErrand?.actor)layers.push({o:neighbourErrand.actor,k:'errand'});drawHomeDoor();drawNeighbourDoor();regentDoorForErrand();drawPorchParcels();drawYardGardener();if(police?.state==='officer')for(const o of police.officers)if(o.active)layers.push({o,k:o.role});layers.sort((a,b)=>a.o.y-b.o.y);for(let {o,k,heavy} of layers){if(k==='zombie')zombie(o);else if(k==='civilian')civilian(o);else if(k==='vehicle'){carDraw(o);if(o.hp===1)damageSmoke(o)}else if(k==='wreck'){drawCarRemnants(o);fireOnCar(o,heavy)}else if(k==='mailbox')drawHeritageMailbox();else if(k==='regent-pole')drawRegentPole();else if(k==='bicycle')drawNeighborhoodBike(o);else if(k==='courier')courierDraw(o);else if(k==='resident')residentDraw(o);else if(k==='errand')drawErrandResident(o);else if(k==='partner')drawPartner(o);else officerDraw(o)}drawParkedHoodPlumes();foregroundRoof();drawFoliageDetails(viewZoom);if(!watchingTown){drawUfoTrails();for(const t of targets)drawUfo(t);}for(let e of effects){if(e.noRing)continue;ctx.save();ctx.translate(e.x,e.y);let f=e.age/1.1;ctx.globalAlpha=(1-f)*.9;let color=e.type==='drone'?'#ff963f':e.type==='zombie'?'#9cdd66':e.type==='glass'?'#b8e9ff':'#ffca82';if(e.type==='drone'){let r=e.s*(.6+f*2.4),g=ctx.createRadialGradient(0,0,0,0,0,r);g.addColorStop(0,'rgba(255,247,203,0.95)');g.addColorStop(.28,'rgba(255,173,60,0.88)');g.addColorStop(.7,'rgba(218,74,25,.45)');g.addColorStop(1,'rgba(50,36,24,0)');ctx.fillStyle=g;ctx.beginPath();ctx.arc(0,0,r,0,6.283);ctx.fill()}ctx.strokeStyle=color;ctx.lineWidth=4*(1-f)+1;ctx.beginPath();ctx.arc(0,0,e.s*(.6+f*3),0,6.283);ctx.stroke();if(e.type==='drone'&&f>.18){ctx.globalAlpha=(1-f)*.35;ctx.fillStyle='#222a2d';for(let i=0;i<6;i++){ctx.beginPath();ctx.arc(Math.sin(i*2.1)*e.s*f,-e.s*f*2+Math.cos(i*2.1)*e.s*.7,e.s*(.35+f*.5),0,6.283);ctx.fill()}}ctx.restore()}for(let p of particles){ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.rot);ctx.globalAlpha=Math.max(0,1-p.age/p.life);ctx.fillStyle=p.type==='porchGlass'?(p.s>1.6?'#ffe7bc':'#c6efff'):p.type==='glass'?'#c6efff':p.type==='zombie'?'#a7d879':p.type==='drone'?(p.s>4?'#c45a2e':'#ffe0a0'):p.type==='carChip'?(p.s>1.5?'#a4acb3':'#526876'):p.type==='metal'?'#596068':p.type==='stone'?'#c1bdb3':p.type==='wood'?'#a18a6c':'#ffd2a0';if(p.type==='mailGlint'){
+function sceneDraw(viewZoom){if(image.complete&&image.naturalWidth){ctx.drawImage(image,0,0,W,H);drawWeather()}else{ctx.fillStyle='#14212e';ctx.fillRect(0,0,W,H)}drawHarbour();drawRegentVariety();drawFences();drawPhotoProps();for(const v of vehicles)trafficLight(v);drawTailpipeMist();drawStreetCorner();drawDuskLampFixtures();drawStreetLampPools();drawPorchLights();drawFacadeScars();drawWallSmoke();drawEveningRooms();for(const d of allDoors)if(d.hp<2||d.metal)drawBrokenDoor(d);for(const p of allPanes)if(p.broken)drawBrokenPane(p);let layers=[...zombies.map(o=>({o,k:'zombie'})),...civilians.map(o=>({o,k:'civilian'})),...vehicles.map(o=>({o,k:'vehicle'})),...wrecks.map((o,i)=>({o,k:'wreck',heavy:i>=wrecks.length-4}))];layers.push({o:heritageMailbox,k:'mailbox'},{o:regentPole,k:'regent-pole'});if(neighborhoodBike)layers.push({o:neighborhoodBike,k:'bicycle'});if(deliveryEvent?.courier)layers.push({o:deliveryEvent.courier,k:'courier'});if(porchVisit?.actor)layers.push({o:porchVisit.actor,k:'resident'});if(residentErrand?.actor)layers.push({o:residentErrand.actor,k:'errand'});if(neighbourErrand?.actor)layers.push({o:neighbourErrand.actor,k:'errand'});drawHomeDoor();drawNeighbourDoor();regentDoorForErrand();drawPorchParcels();drawYardGardener();if(police?.state==='officer')for(const o of police.officers)if(o.active)layers.push({o,k:o.role});layers.sort((a,b)=>a.o.y-b.o.y);for(let {o,k,heavy} of layers){if(k==='zombie')zombie(o);else if(k==='civilian')civilian(o);else if(k==='vehicle'){carDraw(o);if(o.hp===1)damageSmoke(o)}else if(k==='wreck'){drawCarRemnants(o);fireOnCar(o,heavy)}else if(k==='mailbox')drawHeritageMailbox();else if(k==='regent-pole')drawRegentPole();else if(k==='bicycle')drawNeighborhoodBike(o);else if(k==='courier')courierDraw(o);else if(k==='resident')residentDraw(o);else if(k==='errand')drawErrandResident(o);else if(k==='partner')drawPartner(o);else officerDraw(o)}drawParkedHoodPlumes();foregroundRoof();drawFoliageDetails(viewZoom);if(!watchingTown){drawUfoTrails();for(const t of targets)drawUfo(t);}for(let e of effects){if(e.noRing)continue;ctx.save();ctx.translate(e.x,e.y);let f=e.age/1.1;ctx.globalAlpha=(1-f)*.9;let color=e.type==='drone'?'#ff963f':e.type==='zombie'?'#9cdd66':e.type==='glass'?'#b8e9ff':'#ffca82';if(e.type==='drone'){let r=e.s*(.6+f*2.4),g=ctx.createRadialGradient(0,0,0,0,0,r);g.addColorStop(0,'rgba(255,247,203,0.95)');g.addColorStop(.28,'rgba(255,173,60,0.88)');g.addColorStop(.7,'rgba(218,74,25,.45)');g.addColorStop(1,'rgba(50,36,24,0)');ctx.fillStyle=g;ctx.beginPath();ctx.arc(0,0,r,0,6.283);ctx.fill()}ctx.strokeStyle=color;ctx.lineWidth=4*(1-f)+1;ctx.beginPath();ctx.arc(0,0,e.s*(.6+f*3),0,6.283);ctx.stroke();if(e.type==='drone'&&f>.18){ctx.globalAlpha=(1-f)*.35;ctx.fillStyle='#222a2d';for(let i=0;i<6;i++){ctx.beginPath();ctx.arc(Math.sin(i*2.1)*e.s*f,-e.s*f*2+Math.cos(i*2.1)*e.s*.7,e.s*(.35+f*.5),0,6.283);ctx.fill()}}ctx.restore()}for(let p of particles){ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.rot);ctx.globalAlpha=Math.max(0,1-p.age/p.life);ctx.fillStyle=p.type==='porchGlass'?(p.s>1.6?'#ffe7bc':'#c6efff'):p.type==='glass'?'#c6efff':p.type==='zombie'?'#a7d879':p.type==='drone'?(p.s>4?'#c45a2e':'#ffe0a0'):p.type==='carChip'?(p.s>1.5?'#a4acb3':'#526876'):p.type==='metal'?'#596068':p.type==='stone'?'#c1bdb3':p.type==='wood'?'#a18a6c':'#ffd2a0';if(p.type==='mailGlint'){
  ctx.lineCap='round';ctx.lineWidth=1.25;const fade=ctx.createLinearGradient(-13,0,1,0);
  fade.addColorStop(0,'#ffa35100');fade.addColorStop(.54,'#ffc16fd9');fade.addColorStop(1,'#fff0c6');
  ctx.strokeStyle=fade;ctx.beginPath();ctx.moveTo(-13,0);ctx.lineTo(1,0);ctx.stroke();
