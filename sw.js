@@ -1,5 +1,5 @@
-// Refresh the installed game after adding the morning collection routine.
-const CACHE='port-arthur-v45';
+// Refresh the installed game after improving traffic flow.
+const CACHE='port-arthur-v46';
 const ASSETS=['./','./index.html','./manifest.webmanifest','./favicon.png','./icon-192.png','./icon-512.png','./apple-touch-icon.png'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(ASSETS)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('port-arthur-')&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
