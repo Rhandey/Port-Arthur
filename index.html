@@ -82,8 +82,12 @@ padding:5px 11px;font-weight:750;font-size:clamp(10px,1.45vw,14px);pointer-event
 .watch-mode .hud,.watch-mode .tools,.watch-mode .controls,.watch-mode .weaponbar,.watch-mode .hint,
 .watch-mode .message,.watch-mode .portrait-note,.watch-mode #rescue-message,.watch-mode #police-notice,.watch-mode .overlay{display:none!important}
 @media(orientation:portrait) and (max-width:365px){.tools .mini{width:37px;height:44px}.tools{gap:3px;margin-right:7px}}
+#ambient-sound[aria-pressed="true"]{color:#c5e1cb;border-color:#a4c3ac80}
+#ambient-sound[aria-pressed="false"]{opacity:.64}
+@media(orientation:portrait) and (max-width:440px){.tools{gap:4px;margin-right:8px}.tools .mini{width:36px;height:44px}.brand{gap:5px;margin-left:9px}.brand svg{width:24px;height:24px}.brand b{font-size:clamp(10px,3.2vw,14px)}.brand small{letter-spacing:.12em}}
+@media(orientation:portrait) and (max-width:350px){.tools{gap:3px;margin-right:5px}.tools .mini{width:32px;height:44px}.brand{margin-left:6px;gap:4px}.brand svg{width:20px;height:20px}.brand b{font-size:10px;letter-spacing:.07em}.brand small{font-size:6px}}
 </style></head><body><div id="app"><div class="scene" id="scene"><canvas id="canvas" aria-label="Stormy waterfront game scene"></canvas><div class="hud"><div class="brand"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="16" cy="16" r="11"/><path d="M16 0v12m0 8v12M0 16h12m8 0h12"/></svg><div><b>PORT ARTHUR</b><small>OUTBREAK DEFENCE</small></div></div><div class="stats"><div class="stat"><small>Saved</small><strong id="rescued" style="color:#83e5ff">0/10</strong></div><div class="stat"><small>Health</small><strong id="health" style="color:#a8e4b5">100</strong></div><div class="stat"><small>Score</small><strong id="score">0</strong></div><div class="stat"><small>Zombies</small><strong id="zombieGoal">0/25</strong></div><div class="stat"><small>UFOs</small><strong id="droneGoal">0/15</strong></div><div class="stat"><small>Ammo</small><strong class="accent" id="ammo">6</strong></div></div></div>
-<div class="tools"><button class="mini" id="watch-town" title="Watch town" aria-label="Watch town"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" aria-hidden="true"><path d="M2 12s3.5-5.5 10-5.5 10 5.5 10 5.5-3.5 5.5-10 5.5S2 12 2 12Z"/><circle cx="12" cy="12" r="2.45"/></svg></button><button class="mini" id="sound" aria-label="Mute sound" title="Sound on"><svg id="soundIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 9h4l5-4v14l-5-4H3z"/><path id="soundWaves" d="M16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/></svg></button><button class="mini" id="pause" aria-label="Pause game" title="Pause"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 4h4v16H6zm8 0h4v16h-4z"/></svg></button><button class="mini" id="full" aria-label="Fullscreen" title="Fullscreen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6"/></svg></button></div>
+<div class="tools"><button class="mini" id="watch-town" title="Watch town" aria-label="Watch town"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" aria-hidden="true"><path d="M2 12s3.5-5.5 10-5.5 10 5.5 10 5.5-3.5 5.5-10 5.5S2 12 2 12Z"/><circle cx="12" cy="12" r="2.45"/></svg></button><button class="mini" id="sound" aria-label="Mute sound" title="Sound on"><svg id="soundIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 9h4l5-4v14l-5-4H3z"/><path id="soundWaves" d="M16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/></svg></button><button class="mini" id="ambient-sound" aria-label="Turn ambient sound off" aria-pressed="true" title="Ambient sound on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h10c3.5 0 3.5-5 0-5-1.5 0-2.5 1-2.5 2.4M3 13h15c3.2 0 3.2 4.7 0 4.7-1.4 0-2.2-1-2.2-2.1M5 17h5"/><path id="ambient-slash" d="M4 4l16 16" style="display:none" stroke="#f4ba91" stroke-width="2.2"/></svg></button><button class="mini" id="pause" aria-label="Pause game" title="Pause"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 4h4v16H6zm8 0h4v16h-4z"/></svg></button><button class="mini" id="full" aria-label="Fullscreen" title="Fullscreen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6"/></svg></button></div>
 <div class="hint" id="hint">Mission objectives are shown above • no time limit</div>
 <div class="weaponbar" aria-label="Select weapon">
 <button class="weapon-choice active" id="weapon0" aria-pressed="true"><svg viewBox="0 0 44 20" fill="currentColor"><path d="M1 9h11l4-3h19v3h8v3H20l-2 5h-5l1-5H1z"/><path d="M19 3h9v3h-9z"/></svg>Rifle</button>
@@ -2431,7 +2435,7 @@ function drawCannonballs(magnification){
   ctx.fillStyle='#fff0cf';ctx.beginPath();ctx.arc(p.x-size*.33,p.y-size*.32,size*.23,0,Math.PI*2);ctx.fill();ctx.restore();
  }
 }
-function initialize(){unlockSound();resetHarbour();resetPhotoProps();resetStreetCorner();resetDeliveries();resetResidentErrand();resetNeighbourErrand();resetNeighborhoodBike();tailpipeMist.length=0;keys={};score=0;round=1;weaponIndex=0;magazines=WEAPONS.map(w=>w.cap);ammo=magazines[0];fireHeld=false;cam={x:W/2,y:H/2,z:1};shotMark=null;cannonballs=[];cannonFlashes.length=0;facadeScars.length=0;wallImpactSerial=0;leafBursts.length=0;startledBirds.length=0;flockCooldown.clear();flockSerial=0;syncWeapon();time=60;started=true;running=true;paused=false;finished=false;scoped=false;setScopeLevel(3);reloadAt=0;fireAt=0;spawnAt=0;hitCount=0;shots=0;elapsed=0;flash=0;targets=[];ufoSerial=0;ufoTrails.length=0;effects=[];zombies=[];particles=[];for(let p of allPanes)p.broken=false;for(let d of allDoors)d.hp=2;zombieCount=0;droneCount=0;glassCount=0;recoil=0;civilians=[];vehicles=[];wrecks=[];police=null;trafficSerial=0;policeNoticeUntil=0;$('police-notice').hidden=true;rescued=0;lost=0;health=100;carCount=0;damageFlash=0;civSpawnAt=8;carSpawnAt=5;nextPoliceShot=0;aim={x:W*.51,y:H*.29};for(let i=0;i<4;i++){spawn(true);spawnZombie(true)};newCivilian(true);newCivilian(true);spawnCar(true);spawnCar(true);spawnCar(true);$('overlay').classList.add('hidden');show('Mission active');updateHUD()}
+function initialize(){unlockSound();resetHarbour();resetPhotoProps();resetStreetCorner();resetDeliveries();resetResidentErrand();resetNeighbourErrand();resetNeighborhoodBike();tailpipeMist.length=0;keys={};score=0;round=1;weaponIndex=0;magazines=WEAPONS.map(w=>w.cap);ammo=magazines[0];fireHeld=false;cam={x:W/2,y:H/2,z:1};shotMark=null;cannonballs=[];cannonFlashes.length=0;facadeScars.length=0;wallImpactSerial=0;leafBursts.length=0;startledBirds.length=0;flockCooldown.clear();flockSerial=0;syncWeapon();time=60;started=true;running=true;paused=false;finished=false;scoped=false;setScopeLevel(3);reloadAt=0;fireAt=0;spawnAt=0;hitCount=0;shots=0;elapsed=0;flash=0;targets=[];ufoSerial=0;ufoTrails.length=0;effects=[];zombies=[];particles=[];for(let p of allPanes)p.broken=false;for(let d of allDoors)d.hp=2;zombieCount=0;droneCount=0;glassCount=0;recoil=0;civilians=[];vehicles=[];wrecks=[];police=null;trafficSerial=0;policeNoticeUntil=0;$('police-notice').hidden=true;rescued=0;lost=0;health=100;carCount=0;damageFlash=0;civSpawnAt=8;carSpawnAt=5;nextPoliceShot=0;aim={x:W*.51,y:H*.29};for(let i=0;i<4;i++){spawn(true);spawnZombie(true)};newCivilian(true);newCivilian(true);spawnCar(true);spawnCar(true);spawnCar(true);$('overlay').classList.add('hidden');show('Mission active');updateHUD();townSoundTick=elapsed;nextTownChirp=elapsed+rand(2,7);nextTownStep=elapsed+1;startTownAudio()}
 function show(s){$('message').textContent=s;messageAt=elapsed+2}
 function updateHUD(){let goals=[['rescued',rescued,GOALS.rescued],['zombieGoal',zombieCount,GOALS.zombies],['droneGoal',droneCount,GOALS.drones]];for(let [id,n,total] of goals){const el=$(id);el.textContent=Math.min(n,total)+'/'+total;el.style.color=n>=total?'#8effad':id==='rescued'?'#83e5ff':'#e5eaf0'}$('health').textContent=health;$('health').style.color=health<35?'#ff7777':'#a8e4b5';$('score').textContent=score;$('ammo').textContent=reloadAt?'…':ammo}
 function checkMission(){if(watchingTown||!running)return;if(health<=0){finish(false);return}if(rescued>=GOALS.rescued&&zombieCount>=GOALS.zombies&&droneCount>=GOALS.drones)finish(true)}
@@ -2551,12 +2555,15 @@ function randlessFlap(p){return 23+4*Math.sin(p);}
 // Wind and tire noise are filtered noise; engines are low, distant hums;
 // short bird calls and soft footfalls vary in timing, pitch and pan.
 let townAudio=null,townMix=null,townNoise=null,townWind=null,townWindFilter=null,townTraffic=null,townTrafficFilter=null,townMotor=null,townMotorGain=null,townPan=null;
-let townSound=true,townVolume=.52,townSoundTick=0,nextTownChirp=0,nextTownStep=0;
+let gameAmbience=true,townSound=true,townVolume=.52,townSoundTick=0,nextTownChirp=0,nextTownStep=0;
 let townUiTimer=0;
-try{townSound=localStorage.getItem('port-arthur-town-sound')!=='0';const saved=localStorage.getItem('port-arthur-town-volume');if(saved!==null&&Number.isFinite(+saved))townVolume=clamp(+saved,0,1)}catch{}
+try{gameAmbience=localStorage.getItem('port-arthur-game-ambience')!=='0';townSound=localStorage.getItem('port-arthur-town-sound')!=='0';const saved=localStorage.getItem('port-arthur-town-volume');if(saved!==null&&Number.isFinite(+saved))townVolume=clamp(+saved,0,1)}catch{}
+function ambienceEnabled(){return watchingTown?townSound:gameAmbience}
+function ambienceActive(){return running&&ambienceEnabled()&&!document.hidden}
 function syncTownSound(){
  const b=$('town-sound');b.setAttribute('aria-pressed',String(townSound));b.textContent=townSound?'Sound on':'Sound off';
  $('town-volume').value=Math.round(townVolume*100);
+ const g=$('ambient-sound');g.setAttribute('aria-pressed',String(gameAmbience));g.setAttribute('aria-label',gameAmbience?'Turn ambient sound off':'Turn ambient sound on');g.title=gameAmbience?'Ambient sound on':'Ambient sound off';$('ambient-slash').style.display=gameAmbience?'none':'';
 }
 function townStereo(node,x){
  if(!townAudio.createStereoPanner){node.connect(townMix);return null}
@@ -2564,10 +2571,10 @@ function townStereo(node,x){
 }
 function setTownMix(){
  if(!townMix)return;
- townMix.gain.setTargetAtTime(watchingTown&&townSound&&!document.hidden?townVolume:0,townAudio.currentTime,.09);
+ townMix.gain.setTargetAtTime(ambienceActive()?townVolume*(watchingTown?1:.82):0,townAudio.currentTime,.09);
 }
 function startTownAudio(){
- if(!watchingTown||!townSound)return;
+ if(!ambienceActive()){stopTownAudio();return}
  try{
   if(!townAudio){
    const C=window.AudioContext||window.webkitAudioContext;if(!C)return;townAudio=new C();
@@ -2589,10 +2596,10 @@ function startTownAudio(){
 function stopTownAudio(){
  if(!townAudio)return;setTownMix();
  // Fade rather than abruptly cutting a running sound.
- const a=townAudio;setTimeout(()=>{if(!watchingTown||!townSound||document.hidden)a.suspend().catch(()=>{})},350);
+ const a=townAudio;setTimeout(()=>{if(!ambienceActive())a.suspend().catch(()=>{})},350);
 }
 function townBirdCall(x,delay=0){
- if(!watchingTown||!townSound||!townAudio||townAudio.state!=='running'||document.hidden)return;
+ if(!ambienceActive()||!townAudio||townAudio.state!=='running')return;
  const a=townAudio,base=a.currentTime+delay,n=Math.random()<.65?2:3;
  for(let i=0;i<n;i++){
   const t=base+i*rand(.12,.23),d=rand(.07,.16),f=rand(1550,2650),o=a.createOscillator(),g=a.createGain();
@@ -2602,14 +2609,14 @@ function townBirdCall(x,delay=0){
  }
 }
 function townFootstep(x){
- if(!townSound||!townAudio||townAudio.state!=='running')return;
+ if(!ambienceActive()||!townAudio||townAudio.state!=='running')return;
  const a=townAudio,t=a.currentTime,src=a.createBufferSource(),f=a.createBiquadFilter(),g=a.createGain();
  src.buffer=townNoise;f.type='bandpass';f.frequency.value=rand(230,490);f.Q.value=.55;
  g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(rand(.025,.047),t+.018);g.gain.exponentialRampToValueAtTime(.0001,t+.12);
  src.connect(f).connect(g);const pan=townStereo(g,x);src.onended=()=>{src.disconnect();f.disconnect();g.disconnect();pan?.disconnect()};src.start(t,rand(0,10),.13);
 }
 function updateTownSound(){
- if(!watchingTown||!townSound||!townAudio||townAudio.state!=='running'||document.hidden)return;
+ if(!ambienceActive()||!townAudio||townAudio.state!=='running')return;
  if(elapsed<townSoundTick)return;townSoundTick=elapsed+.12;
  const a=townAudio,t=a.currentTime,n=duskAmount(),gust=.55+.25*Math.sin(elapsed*.71)+.14*Math.sin(elapsed*.19);
  townWind.gain.setTargetAtTime((.14+.083*gust)*(1-.42*n),t,.7);
@@ -2637,6 +2644,10 @@ function revealTownControls(){
   if(watchingTown&&!$('watch-controls').matches(':hover')&&!$('watch-controls').contains(document.activeElement))$('watch-controls').classList.add('quiet');
  },6500);
 }
+$('ambient-sound').onclick=()=>{
+ gameAmbience=!gameAmbience;try{localStorage.setItem('port-arthur-game-ambience',gameAmbience?'1':'0')}catch{}
+ syncTownSound();if(gameAmbience)startTownAudio();else stopTownAudio();
+};
 $('town-sound').onclick=()=>{
  townSound=!townSound;try{localStorage.setItem('port-arthur-town-sound',townSound?'1':'0')}catch{}
  syncTownSound();if(townSound)startTownAudio();else stopTownAudio();revealTownControls();
@@ -2647,7 +2658,8 @@ $('watch-controls').addEventListener('pointerleave',revealTownControls);
 $('watch-controls').addEventListener('focusin',revealTownControls);
 $('watch-controls').addEventListener('focusout',revealTownControls);
 canvas.addEventListener('pointerdown',()=>{if(watchingTown){if($('watch-controls').contains(document.activeElement))document.activeElement.blur();revealTownControls();if(townSound)startTownAudio()}},{passive:true});
-document.addEventListener('visibilitychange',()=>{if(!watchingTown)return;if(document.hidden)stopTownAudio();else if(townSound)startTownAudio()});
+document.addEventListener('pointerdown',()=>{if(ambienceActive()&&townAudio?.state!=='running')startTownAudio()},{passive:true});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stopTownAudio();else if(running&&ambienceEnabled())startTownAudio()});
 syncTownSound();
 
 function enterTownWatch(){
@@ -2667,7 +2679,7 @@ function enterTownWatch(){
 function leaveTownWatch(){
  if(!watchingTown)return;
  watchingTown=false;keys={};fireHeld=false;joy={x:0,y:0};resetPad();
- $('app').classList.remove('watch-mode');$('watch-controls').hidden=true;clearTimeout(townUiTimer);townBirds.length=0;stopTownAudio();
+ $('app').classList.remove('watch-mode');$('watch-controls').hidden=true;clearTimeout(townUiTimer);townBirds.length=0;
  canvas.setAttribute('aria-label','Stormy waterfront game scene');
  if(police?.state==='officer')nextPoliceShot=elapsed+2.3;
  if(watchOrigin==='menu'){
@@ -2678,13 +2690,14 @@ function leaveTownWatch(){
  }else if(watchOrigin==='paused'){
   running=false;paused=true;$('overlay').classList.remove('hidden');$('watch-start').focus({preventScroll:true});
  }else $('watch-town').focus({preventScroll:true});
+ if(ambienceActive())startTownAudio();else stopTownAudio();
 }
 const townIntro=$('description').textContent;
 $('watch-town').onclick=enterTownWatch;
 $('watch-start').onclick=enterTownWatch;
 $('watch-exit').onclick=leaveTownWatch;
-function finish(won=health>0){running=false;finished=true;if(score>high){high=score;try{localStorage.setItem('stormwatch-high',high)}catch{}}$('tag').textContent=won?'MISSION COMPLETE':'MISSION FAILED';$('heading').textContent=won?'WATERFRONT SAFE':'HEALTH DEPLETED';let mins=Math.floor(elapsed/60),secs=Math.floor(elapsed%60).toString().padStart(2,'0');$('description').textContent=(won?'All three objectives completed. ':'You ran out of health. ')+'Rescued '+rescued+'/'+GOALS.rescued+' · Zombies '+zombieCount+'/'+GOALS.zombies+' · UFOs '+droneCount+'/'+GOALS.drones+' · Score '+score.toLocaleString()+' · Time '+mins+':'+secs+' · Best '+high.toLocaleString();$('start').textContent='Play again';$('restart').hidden=true;$('overlay').classList.remove('hidden')}
-function pause(){if(!started||finished)return;fireHeld=false;if(running){running=false;paused=true;joy={x:0,y:0};resetPad();$('tag').textContent='MISSION PAUSED';$('heading').textContent='HOLD';$('description').textContent='Your score and time are saved until you resume.';$('start').textContent='Resume mission';$('restart').hidden=false;$('overlay').classList.remove('hidden')}else if(paused){running=true;paused=false;$('overlay').classList.add('hidden')}}
+function finish(won=health>0){running=false;finished=true;stopTownAudio();if(score>high){high=score;try{localStorage.setItem('stormwatch-high',high)}catch{}}$('tag').textContent=won?'MISSION COMPLETE':'MISSION FAILED';$('heading').textContent=won?'WATERFRONT SAFE':'HEALTH DEPLETED';let mins=Math.floor(elapsed/60),secs=Math.floor(elapsed%60).toString().padStart(2,'0');$('description').textContent=(won?'All three objectives completed. ':'You ran out of health. ')+'Rescued '+rescued+'/'+GOALS.rescued+' · Zombies '+zombieCount+'/'+GOALS.zombies+' · UFOs '+droneCount+'/'+GOALS.drones+' · Score '+score.toLocaleString()+' · Time '+mins+':'+secs+' · Best '+high.toLocaleString();$('start').textContent='Play again';$('restart').hidden=true;$('overlay').classList.remove('hidden')}
+function pause(){if(!started||finished)return;fireHeld=false;if(running){running=false;paused=true;stopTownAudio();joy={x:0,y:0};resetPad();$('tag').textContent='MISSION PAUSED';$('heading').textContent='HOLD';$('description').textContent='Your score and time are saved until you resume.';$('start').textContent='Resume mission';$('restart').hidden=false;$('overlay').classList.remove('hidden')}else if(paused){running=true;paused=false;$('overlay').classList.add('hidden');startTownAudio()}}
 $('start').onclick=()=>paused?pause():initialize();$('restart').onclick=initialize;$('pause').onclick=pause;$('scope').onclick=toggleScope;$('reload').onclick=reload;$('fire').addEventListener('pointerdown',e=>{e.preventDefault();$('fire').setPointerCapture(e.pointerId);fireHeld=true;fire()});for(let ev of ['pointerup','pointercancel','lostpointercapture'])$('fire').addEventListener(ev,()=>fireHeld=false);$('fire').addEventListener('click',e=>{if(e.detail===0)fire()});$('full').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await $('app').requestFullscreen()}catch{show('Fullscreen is unavailable on this browser')}};
 function movePad(e){let r=$('pad').getBoundingClientRect(),dx=(e.clientX-r.left-r.width/2)/(r.width*.34),dy=(e.clientY-r.top-r.height/2)/(r.height*.34),len=Math.max(1,Math.hypot(dx,dy));joy={x:dx/len,y:dy/len};$('nub').style.transform='translate(calc(-50% + '+joy.x*r.width*.22+'px),calc(-50% + '+joy.y*r.height*.22+'px))'}
 function resetPad(){joy={x:0,y:0};activePad=null;$('nub').style.transform='translate(-50%,-50%)'}
