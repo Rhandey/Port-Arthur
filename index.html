@@ -1361,6 +1361,9 @@ function drawPorchParcels(){
  }
 }
 function courierCovers(x,y){
+ // The gardener is a protected, non-interactive resident.
+ const g=gardenerPose();
+ if(Math.abs(x-g.x)<g.s*.36&&y<g.y+1&&y>g.y-g.s*1.13)return true;
  for(const c of [deliveryEvent?.courier,porchVisit?.actor,residentErrand?.actor,neighbourErrand?.actor])
   if(c&&Math.abs(x-c.x)<c.s*.36&&y<c.y+1&&y>c.y-c.s*1.16)return true;
  return false;
@@ -3213,7 +3216,126 @@ function drawRegentPole(){
  if(image.complete&&image.naturalWidth)
   clippedShape(regentPole.outline,()=>ctx.drawImage(image,388,914,21,113,388,914,21,113));
 }
-function sceneDraw(viewZoom){if(image.complete&&image.naturalWidth){ctx.drawImage(image,0,0,W,H);drawWeather()}else{ctx.fillStyle='#14212e';ctx.fillRect(0,0,W,H)}drawHarbour();drawRegentVariety();drawFences();drawPhotoProps();for(const v of vehicles)trafficLight(v);drawStreetCorner();drawPorchLights();drawFacadeScars();drawWallSmoke();drawEveningRooms();for(const d of allDoors)if(d.hp<2||d.metal)drawBrokenDoor(d);for(const p of allPanes)if(p.broken)drawBrokenPane(p);let layers=[...zombies.map(o=>({o,k:'zombie'})),...civilians.map(o=>({o,k:'civilian'})),...vehicles.map(o=>({o,k:'vehicle'})),...wrecks.map((o,i)=>({o,k:'wreck',heavy:i>=wrecks.length-4}))];layers.push({o:heritageMailbox,k:'mailbox'},{o:regentPole,k:'regent-pole'});if(neighborhoodBike)layers.push({o:neighborhoodBike,k:'bicycle'});if(deliveryEvent?.courier)layers.push({o:deliveryEvent.courier,k:'courier'});if(porchVisit?.actor)layers.push({o:porchVisit.actor,k:'resident'});if(residentErrand?.actor)layers.push({o:residentErrand.actor,k:'errand'});if(neighbourErrand?.actor)layers.push({o:neighbourErrand.actor,k:'errand'});drawHomeDoor();drawNeighbourDoor();regentDoorForErrand();drawPorchParcels();if(police?.state==='officer')for(const o of police.officers)if(o.active)layers.push({o,k:o.role});layers.sort((a,b)=>a.o.y-b.o.y);for(let {o,k,heavy} of layers){if(k==='zombie')zombie(o);else if(k==='civilian')civilian(o);else if(k==='vehicle'){carDraw(o);if(o.hp===1)damageSmoke(o)}else if(k==='wreck'){drawCarRemnants(o);fireOnCar(o,heavy)}else if(k==='mailbox')drawHeritageMailbox();else if(k==='regent-pole')drawRegentPole();else if(k==='bicycle')drawNeighborhoodBike(o);else if(k==='courier')courierDraw(o);else if(k==='resident')residentDraw(o);else if(k==='errand')drawErrandResident(o);else if(k==='partner')drawPartner(o);else officerDraw(o)}drawParkedHoodPlumes();foregroundRoof();drawFoliageDetails(viewZoom);if(!watchingTown){drawUfoTrails();for(const t of targets)drawUfo(t);}for(let e of effects){if(e.noRing)continue;ctx.save();ctx.translate(e.x,e.y);let f=e.age/1.1;ctx.globalAlpha=(1-f)*.9;let color=e.type==='drone'?'#ff963f':e.type==='zombie'?'#9cdd66':e.type==='glass'?'#b8e9ff':'#ffca82';if(e.type==='drone'){let r=e.s*(.6+f*2.4),g=ctx.createRadialGradient(0,0,0,0,0,r);g.addColorStop(0,'rgba(255,247,203,0.95)');g.addColorStop(.28,'rgba(255,173,60,0.88)');g.addColorStop(.7,'rgba(218,74,25,.45)');g.addColorStop(1,'rgba(50,36,24,0)');ctx.fillStyle=g;ctx.beginPath();ctx.arc(0,0,r,0,6.283);ctx.fill()}ctx.strokeStyle=color;ctx.lineWidth=4*(1-f)+1;ctx.beginPath();ctx.arc(0,0,e.s*(.6+f*3),0,6.283);ctx.stroke();if(e.type==='drone'&&f>.18){ctx.globalAlpha=(1-f)*.35;ctx.fillStyle='#222a2d';for(let i=0;i<6;i++){ctx.beginPath();ctx.arc(Math.sin(i*2.1)*e.s*f,-e.s*f*2+Math.cos(i*2.1)*e.s*.7,e.s*(.35+f*.5),0,6.283);ctx.fill()}}ctx.restore()}for(let p of particles){ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.rot);ctx.globalAlpha=Math.max(0,1-p.age/p.life);ctx.fillStyle=p.type==='porchGlass'?(p.s>1.6?'#ffe7bc':'#c6efff'):p.type==='glass'?'#c6efff':p.type==='zombie'?'#a7d879':p.type==='drone'?(p.s>4?'#c45a2e':'#ffe0a0'):p.type==='carChip'?(p.s>1.5?'#a4acb3':'#526876'):p.type==='metal'?'#596068':p.type==='stone'?'#c1bdb3':p.type==='wood'?'#a18a6c':'#ffd2a0';if(p.type==='mailGlint'){
+// A quiet resident tending the narrow lawn beside the brown-and-white house.
+// Positions are in background-image coordinates. The loop never enters the road.
+const gardenerStops=[
+ [659,1006,30.5],[650,996,30],[655,984,29.5],[666,969,28.5],
+ [659,985,29.5],[670,1007,30.5]
+];
+const gardenerRoute=gardenerStops.map((a,i)=>{
+ const b=gardenerStops[(i+1)%gardenerStops.length];
+ return {a,b,work:8.8+(i%3)*1.35,walk:Math.hypot(b[0]-a[0],b[1]-a[1])/5.2};
+});
+const gardenerPeriod=gardenerRoute.reduce((n,r)=>n+r.work+r.walk,0);
+function gardenerPose(t=elapsed){
+ let d=((t+1.7)%gardenerPeriod+gardenerPeriod)%gardenerPeriod;
+ for(const r of gardenerRoute){
+  if(d<r.work+r.walk){
+   const moving=d>=r.work, u=moving?clamp((d-r.work)/r.walk,0,1):0;
+   const f=u*u*(3-2*u);
+   return {x:r.a[0]+(r.b[0]-r.a[0])*f,y:r.a[1]+(r.b[1]-r.a[1])*f,
+    s:r.a[2]+(r.b[2]-r.a[2])*f,moving,gait:(d-r.work)*3.5,stroke:d/2.75,
+    i:gardenerRoute.indexOf(r),time:d};
+  }
+  d-=r.work+r.walk;
+ }
+ return {x:659,y:1006,s:30.5,moving:false,gait:0,stroke:0,i:0,time:0};
+}
+function drawYardGardener(){
+ const a=gardenerPose();
+ ctx.save();ctx.translate(a.x,a.y);ctx.scale(a.s,a.s);
+ const oval=(x,y,rx,ry,c,rot=0)=>{ctx.fillStyle=c;ctx.beginPath();ctx.ellipse(x,y,rx,ry,rot,0,Math.PI*2);ctx.fill()};
+ const line=(pts,c,w)=>{ctx.strokeStyle=c;ctx.lineWidth=w;ctx.beginPath();ctx.moveTo(...pts[0]);for(let j=1;j<pts.length;j++)ctx.lineTo(...pts[j]);ctx.stroke()};
+ const poly=(pts,c)=>{ctx.fillStyle=c;polyPath(ctx,pts);ctx.fill()};
+ ctx.lineCap='round';ctx.lineJoin='round';
+ oval(.01,.006,.31,.077,'#111b157d');
+ // Facing left along the yard: a visible fan rake, with two hands on its shaft.
+ ctx.scale(-1,1);
+ const phase=a.stroke-Math.floor(a.stroke);
+ const pull=a.moving?.32:phase<.58?(1-Math.cos(Math.PI*phase/.58))*.5:(1+Math.cos(Math.PI*(phase-.58)/.42))*.5;
+ const lift=a.moving?.16:Math.sin(Math.PI*clamp((phase-.58)/.42,0,1))*.10;
+ const bend=a.moving?.045:.085+.073*(1-pull);
+ const bob=a.moving?-.017*Math.abs(Math.sin(a.gait)):0;
+ const hip=[-.055,-.449+bob],neck=[.02+bend,-.785+bob],head=[neck[0]+.038,neck[1]-.132];
+ const end=[.70-.34*pull,.015-lift],top=[.05+.095*(1-pull),-.82+bob];
+ const shaft=(q)=>[top[0]+(end[0]-top[0])*q,top[1]+(end[1]-top[1])*q];
+ // Small grass clippings gather in a natural, subdued windrow alongside the rake.
+ for(let j=0;j<7;j++){
+  const xx=.25+j*.064+.019*Math.sin(j*2.7+a.i),yy=.013+.028*Math.sin(j*3.6);
+  oval(xx,yy,.022,.01,j%3?'#74704c':'#8a7654',j*.7);
+ }
+ if(!a.moving&&phase<.60){
+  for(let j=0;j<4;j++){
+   const q=(phase*2+j*.27)%1;
+   oval(end[0]+.065*(j-1.5)+q*.07,end[1]-.013-q*.052,.017,.009,j%2?'#a3945e':'#706448',q*4+j);
+  }
+ }
+ function leg(far){
+  const f=far?-1:1, beat=a.moving?Math.sin(a.gait+(far?Math.PI:0)):0;
+  const x=f*.095+beat*.135, ground=far?-.035:0;
+  const ankle=[x,-.055+ground-(a.moving?Math.max(0,beat)*.07:0)];
+  const knee=[hip[0]*.5+x*.5+.019,-.235+ground+(ankle[1]+.055)*.35];
+  const h=[hip[0]+f*.065,hip[1]+ground*.4];
+  line([h,knee,ankle],'#192525',far?.126:.143);
+  line([h,knee,ankle],far?'#434746':'#69695e',far?.092:.109);
+  line([[knee[0]-.015,knee[1]],[ankle[0]-.013,ankle[1]-.012]],far?'#666b64':'#939184',.021);
+  oval(ankle[0]+.043,ankle[1]+.026,.089,.035,far?'#383d35':'#575447');
+  line([[ankle[0]-.041,ankle[1]+.043],[ankle[0]+.106,ankle[1]+.043]],'#222b26',.014);
+ }
+ leg(true);
+ // Draw the far arm before the cardigan and keep the near hand on the rake.
+ const farShoulder=[neck[0]+.06,neck[1]+.065],farHand=shaft(.49);
+ line([farShoulder,[farHand[0]+.005,farHand[1]-.11],farHand],'#534b39',.094);
+ leg(false);
+ const cloth=ctx.createLinearGradient(neck[0]-.15,neck[1],neck[0]+.17,hip[1]);
+ cloth.addColorStop(0,'#a59a7c');cloth.addColorStop(.38,'#88795f');cloth.addColorStop(1,'#554d3b');
+ poly([[neck[0]-.085,neck[1]-.015],[neck[0]+.09,neck[1]+.013],[neck[0]+.145,neck[1]+.104],
+ [hip[0]+.155,hip[1]-.02],[hip[0]+.103,hip[1]+.038],[hip[0]-.137,hip[1]+.01],
+ [neck[0]-.177,neck[1]+.14],[neck[0]-.145,neck[1]+.042]],cloth);
+ poly([[neck[0]-.048,neck[1]],[neck[0]+.075,neck[1]+.025],[neck[0]+.016,neck[1]+.145]],'#c2bcaa');
+ line([[neck[0]+.016,neck[1]+.145],[hip[0]+.047,hip[1]-.01]],'#4d483b',.020);
+ line([[neck[0]-.128,neck[1]+.10],[hip[0]-.101,hip[1]-.03]],'#aba084',.018);
+ // Silver hair, a little weathered face and a softly rounded old flat cap.
+ oval(head[0]-.01,head[1]+.074,.056,.063,'#987b65');
+ oval(head[0],head[1],.105,.116,'#a48773',.17);
+ oval(head[0]+.027,head[1]-.004,.080,.095,'#c1a28a',.17);
+ poly([[head[0]+.069,head[1]-.037],[head[0]+.115,head[1]+.014],[head[0]+.075,head[1]+.032]],'#c1a28a');
+ oval(head[0]-.060,head[1]+.005,.037,.065,'#b6b8ac',.12);
+ line([[head[0]+.021,head[1]-.027],[head[0]+.063,head[1]-.025]],'#625a4d',.014);
+ line([[head[0]+.048,head[1]+.048],[head[0]+.080,head[1]+.045]],'#8d7665',.013);
+ oval(head[0]-.009,head[1]-.073,.111,.058,'#596059',.10);
+ oval(head[0]+.060,head[1]-.045,.079,.023,'#6c7268',.10);
+ line([[head[0]-.079,head[1]-.096],[head[0]+.03,head[1]-.107]],'#8c9283',.012);
+ // The wooden handle has a fine highlight and a clearly fanned metal head.
+ line([top,end],'#332d25',.047);
+ line([top,end],'#b29a65',.024);
+ line([[top[0]-.005,top[1]],[end[0]-.005,end[1]]],'#d1b47c',.009);
+ const fan=[end[0]+.017,end[1]-.007],edge=[end[0]+.16,end[1]+.008];
+ // Open, individual spring tines rather than a solid triangular shovel shape.
+ for(let j=0;j<5;j++){
+  const yy=(j-2)*.055;
+  line([fan,[edge[0]-.018,edge[1]+yy*.74],[edge[0]+.038,edge[1]+yy],
+   [edge[0]+.063,edge[1]+yy+.014]],'#a7afa1',.012);
+ }
+ line([[edge[0]-.013,edge[1]-.088],[edge[0]-.013,edge[1]+.088]],'#647168',.016);
+ oval(farHand[0],farHand[1],.041,.038,'#a98a72');
+ const shoulder=[neck[0]-.067,neck[1]+.086],nearHand=shaft(.27),elbow=[shoulder[0]-.027,shoulder[1]+.193];
+ line([shoulder,elbow,nearHand],'#564837',.125);
+ line([shoulder,elbow,nearHand],'#918269',.099);
+ line([[shoulder[0]-.025,shoulder[1]+.014],[elbow[0]-.018,elbow[1]-.014]],'#b1a082',.026);
+ oval(nearHand[0],nearHand[1],.038,.047,'#c1a087',-.42);
+ ctx.restore();
+ // The original intact front fence stays in front of him, never painted over
+ // a broken segment. Preserve the real pickets and garden depth.
+ if(image.complete&&image.naturalWidth){
+  for(const f of fenceRuns.slice(0,2))for(const m of f.segments){
+   if(m.at!==null||Math.abs(m.x-a.x)>42||Math.abs(m.y-a.y)>45)continue;
+   clippedShape(m.poly,()=>ctx.drawImage(image,0,0,W,H));
+  }
+ }
+}
+
+function sceneDraw(viewZoom){if(image.complete&&image.naturalWidth){ctx.drawImage(image,0,0,W,H);drawWeather()}else{ctx.fillStyle='#14212e';ctx.fillRect(0,0,W,H)}drawHarbour();drawRegentVariety();drawFences();drawPhotoProps();for(const v of vehicles)trafficLight(v);drawStreetCorner();drawPorchLights();drawFacadeScars();drawWallSmoke();drawEveningRooms();for(const d of allDoors)if(d.hp<2||d.metal)drawBrokenDoor(d);for(const p of allPanes)if(p.broken)drawBrokenPane(p);let layers=[...zombies.map(o=>({o,k:'zombie'})),...civilians.map(o=>({o,k:'civilian'})),...vehicles.map(o=>({o,k:'vehicle'})),...wrecks.map((o,i)=>({o,k:'wreck',heavy:i>=wrecks.length-4}))];layers.push({o:heritageMailbox,k:'mailbox'},{o:regentPole,k:'regent-pole'});if(neighborhoodBike)layers.push({o:neighborhoodBike,k:'bicycle'});if(deliveryEvent?.courier)layers.push({o:deliveryEvent.courier,k:'courier'});if(porchVisit?.actor)layers.push({o:porchVisit.actor,k:'resident'});if(residentErrand?.actor)layers.push({o:residentErrand.actor,k:'errand'});if(neighbourErrand?.actor)layers.push({o:neighbourErrand.actor,k:'errand'});drawHomeDoor();drawNeighbourDoor();regentDoorForErrand();drawPorchParcels();drawYardGardener();if(police?.state==='officer')for(const o of police.officers)if(o.active)layers.push({o,k:o.role});layers.sort((a,b)=>a.o.y-b.o.y);for(let {o,k,heavy} of layers){if(k==='zombie')zombie(o);else if(k==='civilian')civilian(o);else if(k==='vehicle'){carDraw(o);if(o.hp===1)damageSmoke(o)}else if(k==='wreck'){drawCarRemnants(o);fireOnCar(o,heavy)}else if(k==='mailbox')drawHeritageMailbox();else if(k==='regent-pole')drawRegentPole();else if(k==='bicycle')drawNeighborhoodBike(o);else if(k==='courier')courierDraw(o);else if(k==='resident')residentDraw(o);else if(k==='errand')drawErrandResident(o);else if(k==='partner')drawPartner(o);else officerDraw(o)}drawParkedHoodPlumes();foregroundRoof();drawFoliageDetails(viewZoom);if(!watchingTown){drawUfoTrails();for(const t of targets)drawUfo(t);}for(let e of effects){if(e.noRing)continue;ctx.save();ctx.translate(e.x,e.y);let f=e.age/1.1;ctx.globalAlpha=(1-f)*.9;let color=e.type==='drone'?'#ff963f':e.type==='zombie'?'#9cdd66':e.type==='glass'?'#b8e9ff':'#ffca82';if(e.type==='drone'){let r=e.s*(.6+f*2.4),g=ctx.createRadialGradient(0,0,0,0,0,r);g.addColorStop(0,'rgba(255,247,203,0.95)');g.addColorStop(.28,'rgba(255,173,60,0.88)');g.addColorStop(.7,'rgba(218,74,25,.45)');g.addColorStop(1,'rgba(50,36,24,0)');ctx.fillStyle=g;ctx.beginPath();ctx.arc(0,0,r,0,6.283);ctx.fill()}ctx.strokeStyle=color;ctx.lineWidth=4*(1-f)+1;ctx.beginPath();ctx.arc(0,0,e.s*(.6+f*3),0,6.283);ctx.stroke();if(e.type==='drone'&&f>.18){ctx.globalAlpha=(1-f)*.35;ctx.fillStyle='#222a2d';for(let i=0;i<6;i++){ctx.beginPath();ctx.arc(Math.sin(i*2.1)*e.s*f,-e.s*f*2+Math.cos(i*2.1)*e.s*.7,e.s*(.35+f*.5),0,6.283);ctx.fill()}}ctx.restore()}for(let p of particles){ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.rot);ctx.globalAlpha=Math.max(0,1-p.age/p.life);ctx.fillStyle=p.type==='porchGlass'?(p.s>1.6?'#ffe7bc':'#c6efff'):p.type==='glass'?'#c6efff':p.type==='zombie'?'#a7d879':p.type==='drone'?(p.s>4?'#c45a2e':'#ffe0a0'):p.type==='carChip'?(p.s>1.5?'#a4acb3':'#526876'):p.type==='metal'?'#596068':p.type==='stone'?'#c1bdb3':p.type==='wood'?'#a18a6c':'#ffd2a0';if(p.type==='mailGlint'){
  ctx.lineCap='round';ctx.lineWidth=1.25;const fade=ctx.createLinearGradient(-13,0,1,0);
  fade.addColorStop(0,'#ffa35100');fade.addColorStop(.54,'#ffc16fd9');fade.addColorStop(1,'#fff0c6');
  ctx.strokeStyle=fade;ctx.beginPath();ctx.moveTo(-13,0);ctx.lineTo(1,0);ctx.stroke();
