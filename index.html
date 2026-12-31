@@ -3841,13 +3841,43 @@ function updateRefuseHouse(h,dt){
 function refuseRoadPose(x){
  const a=onRoad((x-80)/2150,0);return {...a,x,y:a.y-2,s:a.s*1.10,dir:-1,roadAngle:a.roadAngle,pace:0,alpha:1,road:true}
 }
-// A continuous, hand-traced bend along Regent Variety, then down the visible cross street.
-const refuseExit=deliveryRoute([[458,1061,36],[425,1045,35],[435,1018,33],[475,984,31],[536,932,29],[604,878,26],[675,826,23],[745,777,20],[815,731,17],[878,690,14],[927,680,12],[959,684,10],[982,696,8]]);
+// A rounded turn with a continuous tangent. Relative screen speed decreases
+// with perspective, rather than sliding at full size toward the horizon.
+const refuseExit=(()=>{
+ const start=refuseRoadPose(458);
+ const nodes=[[500,refuseRoadPose(500).y,refuseRoadPose(500).s],
+ [458,start.y,start.s],[429,1061,36.4],[424,1040,34.9],[454,1020,33.5],
+ [507,988,30.8],[566,946,28.9],[625,893,26],[696,842,23],[766,793,20],
+ [837,748,17],[896,707,14],[932,688,12],[956,685,10.7],[982,693,8.5],[1002,700,7]];
+ const pts=[],marks=[0];
+ for(let i=1;i<nodes.length-2;i++){
+  const [a,b,c,d]=nodes.slice(i-1,i+3);
+  for(let j=0;j<32;j++){
+   const t=j/32,t2=t*t,t3=t2*t;
+   const v=b.map((B,k)=>.5*((2*B)+(-a[k]+c[k])*t+(2*a[k]-5*B+4*c[k]-d[k])*t2+(-a[k]+3*B-3*c[k]+d[k])*t3));
+   pts.push(v);
+  }
+ }
+ pts.push(nodes[nodes.length-2]);
+ for(let i=1;i<pts.length;i++){
+  const p=pts[i-1],q=pts[i];
+  const cornerWeight=1+2.2*(1-easeErrand((i-75)/90));
+  marks.push(marks[i-1]+Math.hypot(q[0]-p[0],q[1]-p[1])*36/Math.max(8,(p[2]+q[2])*.5)*cornerWeight);
+ }
+ return {points:pts,marks,length:marks[marks.length-1]};
+})();
 function refuseExitPose(u){
- const p=courierStep({route:refuseExit},u);
- const angle=Math.atan2(p.routeDY,p.routeDX);
- // The rear/side silhouette compresses naturally down the diagonal road.
- return {...p,dir:p.routeDX<0?-1:1,roadAngle:p.routeDX<0?angle-Math.PI:angle,depth:easeErrand(u/.12)*(1-easeErrand((u-.78)/.19)),alpha:1-easeErrand((u-.90)/.10),road:u<.13,pace:.024};
+ const {points,marks,length}=refuseExit,d=clamp(u,0,1)*length;
+ let i=1;while(i<marks.length-1&&marks[i]<d)i++;
+ const a=points[i-1],b=points[i],f=(d-marks[i-1])/(marks[i]-marks[i-1]);
+ const p=a.map((v,k)=>v+(b[k]-v)*f);
+ // Average adjacent tangents to eliminate tiny changes at sampled boundaries.
+ const prev=points[Math.max(0,i-3)],next=points[Math.min(points.length-1,i+2)];
+ const dx=next[0]-prev[0],dy=next[1]-prev[1],yaw=Math.atan2(dy/.48,dx);
+ const start=refuseRoadPose(458),blend=easeErrand(u/.055);
+ return {x:p[0],y:p[1],s:p[2],dir:dx<0?-1:1,roadAngle:0,
+  turnYaw:yaw,turnBlend:blend,turnStartAngle:start.roadAngle,
+  alpha:1-easeErrand((u-.90)/.10),road:u<.055,pace:.024};
 }
 function refuseRear(v){const k=v.s/40,c=Math.cos(v.roadAngle||0),sn=Math.sin(v.roadAngle||0);return {x:v.x-v.dir*59*k*c,y:v.y-v.dir*59*k*sn}}
 function refuseSound(kind,x){
@@ -3918,13 +3948,11 @@ function updateRefuse(dt){
  if(v.t>1.60){refuseWorker=null;v.compacting=false;v.idx++;v.phase='drive';v.t=0}
  }
  }else{
- v.t+=dt;let u=clamp(v.t/15,0,1);Object.assign(v,refuseExitPose(u));v.wheel+=dt*4;
+ v.t+=dt;let u=clamp(v.t/19,0,1);Object.assign(v,refuseExitPose(u));v.wheel+=dt*4;
  if(u>=1){refuseTruck=null;refuseWorker=null;refuseFlying=null;refuseBags=[];refuseDone=true;refuseCycleCount++}
  }
 }
-function drawRefuseRear(v){
- ctx.translate(v.x,v.y);ctx.scale(v.s/40,v.s/40);
- harbourGlow(0,0,26,8,'#071015',.75);
+function drawRefuseRearLocal(){
  const g=ctx.createLinearGradient(-21,-55,22,0);g.addColorStop(0,'#b8b18f');g.addColorStop(.6,'#81876b');g.addColorStop(1,'#3b493d');
  for(const x of [-18,18]){ctx.fillStyle='#121b1d';ctx.beginPath();ctx.ellipse(x,-2,5.8,9.2,0,0,6.283);ctx.fill()}
  ctx.fillStyle=g;ctx.beginPath();ctx.moveTo(-24,-12);ctx.lineTo(-24,-45);ctx.quadraticCurveTo(-23,-56,-10,-56);ctx.lineTo(10,-56);ctx.quadraticCurveTo(24,-56,24,-43);ctx.lineTo(24,-12);ctx.closePath();ctx.fill();
@@ -3937,10 +3965,57 @@ function drawRefuseRear(v){
 }
 function drawRefuseTruck(v){
  ctx.save();ctx.globalAlpha=v.alpha??1;
- if(v.depth>.82){drawRefuseRear(v);ctx.restore();return}
- const dep=v.depth||0;vehicleLocal({...v,roadAngle:clamp(v.roadAngle||0,-.19,.19)});ctx.scale(1-.53*dep,1);
+ if(v.phase==='exit'&&v.turnYaw!==undefined){
+  const k=v.s/40,blend=v.turnBlend??1,ang=v.turnYaw;
+  const C=Math.cos(ang),S=Math.sin(ang);
+  const fx=-(1-blend)*Math.cos(v.turnStartAngle)+blend*C;
+  const fy=-(1-blend)*Math.sin(v.turnStartAngle)+blend*.48*S;
+  const rx=-S*blend,ry=.48*C*blend;
+  // Longitudinal side and transverse end faces share one ground projection.
+  // At the rear-on point the side vanishes continuously, not by sprite flip.
+  const facing=Math.sign(C)||1,near=24*facing;
+  ctx.translate(v.x,v.y);ctx.scale(k,k);
+  harbourGlow(0,2,28+45*Math.abs(fx),12,'#071015',.77);
+  // Close the roof and far face so the whole truck has volume as it pivots.
+  const project=(x,y,z)=>[x*fx+y*rx,x*fy+y*ry-z];
+  const face=(vertices,color)=>carFace(vertices.map(p=>project(...p)),color);
+  const far=-near;
+  face([[-62,far,13],[-62,far,43],[-49,far,55],[7,far,55],[18,far,42],[18,far,13]],'#6a755b');
+  face([[19,far,13],[19,far,42],[27,far,49],[45,far,49],[49,far,33],[64,far,25],[66,far,13]],'#929379');
+  face([[-62,-24,43],[-49,-24,46],[-49,-17,55],[-62,-17,52]],'#a8a587');
+  face([[-62,-17,52],[-49,-17,55],[7,-17,55],[18,-17,44],[18,17,44],[7,17,55],[-49,17,55],[-62,17,52]],'#b1ad8b');
+  face([[-62,17,52],[-49,17,55],[7,17,55],[18,17,44],[18,24,42],[7,24,46],[-49,24,46],[-62,24,43]],'#979b7d');
+  face([[-62,-24,43],[-49,-24,46],[7,-24,46],[18,-24,42],[18,-17,44],[7,-17,55],[-49,-17,55],[-62,-17,52]],'#bdb699');
+  face([[27,-22,50],[45,-22,50],[45,22,50],[27,22,50]],'#c2b99a');
+  face([[49,-22,33],[65,-22,26],[65,22,26],[49,22,33]],'#b0a789');
+  if(Math.abs(fx)>.012){
+   ctx.save();ctx.translate(rx*near,ry*near);
+   ctx.transform(fx,fy,0,1,0,0);
+   drawRefuseSideArt(v,true,Math.max(0,1-Math.abs(S)*1.35));ctx.restore();
+  }
+  if(S<-.005&&Math.abs(rx)>.012){
+   ctx.save();ctx.translate(-63*fx,-63*fy);
+   ctx.transform(rx,ry,0,1,0,0);drawRefuseRearLocal();ctx.restore();
+  }else if(S>.005&&Math.abs(rx)>.012){
+   ctx.save();ctx.translate(64*fx,64*fy);
+   ctx.transform(-rx,-ry,0,1,0,0);
+   const cab=ctx.createLinearGradient(0,-40,0,-4);cab.addColorStop(0,'#c3b797');cab.addColorStop(1,'#626b57');
+   carFace([[-23,-12],[-22,-39],[-15,-50],[15,-50],[22,-39],[23,-12]],cab);
+   carFace([[-17,-47],[17,-47],[18,-34],[-18,-34]],'#334b54');
+   ctx.fillStyle='#8a9385';ctx.fillRect(-22,-29,44,17);
+   ctx.fillStyle='#444c46';ctx.fillRect(-12,-25,24,10);
+   ctx.strokeStyle='#969c8d';ctx.lineWidth=.8;for(let y=-23;y<-15;y+=2){ctx.beginPath();ctx.moveTo(-10,y);ctx.lineTo(10,y);ctx.stroke()}
+   ctx.fillStyle='#ffe1a7';ctx.fillRect(-20,-24,6,4);ctx.fillRect(14,-24,6,4);
+   ctx.fillStyle='#a1aa9e';ctx.fillRect(-24,-10,48,3);ctx.restore();
+  }
+  ctx.restore();return;
+ }
+ vehicleLocal({...v,roadAngle:clamp(v.roadAngle||0,-.19,.19)});
+ drawRefuseSideArt(v,false,1);ctx.restore();
+}
+function drawRefuseSideArt(v,turning,workerAlpha){
  const w=65,h=51,z=v.wheel||0;
- harbourGlow(0,2,76,15,'#071015',.86);
+ if(!turning)harbourGlow(0,2,76,15,'#071015',.86);
  const tire=(x,y,far)=>{ctx.fillStyle='#141b20';ctx.beginPath();ctx.ellipse(x,y,9.7,10.2,0,0,6.283);ctx.fill();if(!far){ctx.fillStyle='#79807a';ctx.beginPath();ctx.ellipse(x,y,5,5.5,0,0,6.283);ctx.fill();ctx.save();ctx.translate(x,y);ctx.rotate(z);ctx.strokeStyle='#b6b7aa';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(-3,0);ctx.lineTo(3,0);ctx.moveTo(0,-3);ctx.lineTo(0,3);ctx.stroke();ctx.restore()}};
  for(const x of [-40,-26,40])tire(x+6,-9,true);
  carFace([[-65,-10],[61,-10],[69,-18],[62,-23],[-58,-23],[-68,-15]],'#313837');
@@ -3952,7 +4027,7 @@ function drawRefuseTruck(v){
  carFace([[-66,-31],[-58,-35],[-49,-29],[-53,-18],[-68,-17]],'#202b29');
  carFace([[-69,-16],[-51,-18],[-49,-13],[-69,-10]],'#a6a18a');
  ctx.strokeStyle='#545f4b';ctx.lineWidth=1.4;for(let x=-44;x<15;x+=14){ctx.beginPath();ctx.moveTo(x,-44);ctx.lineTo(x,-16);ctx.stroke()}
- ctx.fillStyle='#d8d2b1';ctx.fillRect(-43,-35,51,11);ctx.fillStyle='#465341';ctx.font='bold 5.8px sans-serif';ctx.textAlign='center';ctx.fillText('PORT ARTHUR',-17,-30.7);ctx.font='4.1px sans-serif';ctx.fillText('SANITATION',-17,-26.4);
+ ctx.fillStyle='#d8d2b1';ctx.fillRect(-43,-35,51,11);ctx.save();ctx.translate(-17,0);if(v.dir<0)ctx.scale(-1,1);ctx.fillStyle='#465341';ctx.font='bold 5.8px sans-serif';ctx.textAlign='center';ctx.fillText('PORT ARTHUR',0,-30.7);ctx.font='4.1px sans-serif';ctx.fillText('SANITATION',0,-26.4);ctx.restore();
  // Long-nose late-sixties / seventies cab and contrasting painted hood.
  const cab=ctx.createLinearGradient(0,-48,0,-8);cab.addColorStop(0,'#d4c8a3');cab.addColorStop(.6,'#a7a07c');cab.addColorStop(1,'#5c6551');
  carFace([[19,-13],[19,-42],[27,-51],[45,-50],[49,-34],[62,-29],[66,-13]],cab);
@@ -3969,10 +4044,11 @@ function drawRefuseTruck(v){
  ctx.fillStyle='#a3aea0';ctx.fillRect(-72,-3,13,2.5);ctx.fillRect(25,-9,21,2.2);
  ctx.strokeStyle='#9da28b';ctx.lineWidth=1.3;ctx.beginPath();ctx.moveTo(-67,-14);ctx.lineTo(-67,-32);ctx.lineTo(-62,-32);ctx.stroke();
  // Rear worker actually stands on the step between collections.
- if(v.phase!=='collect'){
+ if(v.phase!=='collect'&&workerAlpha>.01){
+ ctx.save();ctx.globalAlpha*=workerAlpha;
  const rx=-66,ry=-4;ctx.strokeStyle='#323b35';ctx.lineWidth=4;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(rx-2,ry-2);ctx.lineTo(rx-2,ry-13);ctx.moveTo(rx+3,ry-2);ctx.lineTo(rx+3,ry-13);ctx.stroke();ctx.strokeStyle='#939978';ctx.lineWidth=8;ctx.beginPath();ctx.moveTo(rx,ry-12);ctx.lineTo(rx+1,ry-27);ctx.stroke();ctx.strokeStyle='#b9a186';ctx.lineWidth=2.8;ctx.beginPath();ctx.moveTo(rx+2,ry-25);ctx.lineTo(rx+8,ry-22);ctx.stroke();ctx.fillStyle='#c1a78a';ctx.beginPath();ctx.ellipse(rx+1,ry-32,4.2,4.5,0,0,6.283);ctx.fill();ctx.fillStyle='#676f54';ctx.fillRect(rx-4,ry-36,11,3);
- }
  ctx.restore();
+ }
 }
 function refuseProtected(x,y){
  if(refuseActors().some(a=>Math.abs(x-a.x)<a.s*.4&&y>a.y-a.s*1.2&&y<a.y+3))return true;
