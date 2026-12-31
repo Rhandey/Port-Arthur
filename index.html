@@ -3524,7 +3524,7 @@ function drawYardGardener(){
  const bend=a.moving?.045:.085+.073*(1-pull);
  const bob=a.moving?-.017*Math.abs(Math.sin(a.gait)):0;
  const hip=[-.055,-.449+bob],neck=[.02+bend,-.785+bob],head=[neck[0]+.038,neck[1]-.132];
- const end=[.70-.34*pull,.015-lift],top=[.05+.095*(1-pull),-.82+bob];
+ const end=[.70-.34*pull,-.083-lift],top=[.05+.095*(1-pull),-.82+bob];
  const shaft=(q)=>[top[0]+(end[0]-top[0])*q,top[1]+(end[1]-top[1])*q];
  // Small grass clippings gather in a natural, subdued windrow alongside the rake.
  for(let j=0;j<7;j++){
@@ -3577,14 +3577,17 @@ function drawYardGardener(){
  line([top,end],'#332d25',.047);
  line([top,end],'#b29a65',.024);
  line([[top[0]-.005,top[1]],[end[0]-.005,end[1]]],'#d1b47c',.009);
- const fan=[end[0]+.017,end[1]-.007],edge=[end[0]+.16,end[1]+.008];
- // Open, individual spring tines rather than a solid triangular shovel shape.
- for(let j=0;j<5;j++){
-  const yy=(j-2)*.055;
-  line([fan,[edge[0]-.018,edge[1]+yy*.74],[edge[0]+.038,edge[1]+yy],
-   [edge[0]+.063,edge[1]+yy+.014]],'#a7afa1',.012);
+ // Keep the ferrule and central tine on the straight handle axis;
+ // the flat rake head fans across the grass instead of jutting sideways.
+ const l=Math.hypot(end[0]-top[0],end[1]-top[1]),dx=(end[0]-top[0])/l,dy=(end[1]-top[1])/l;
+ const fan=[end[0]+dx*.029,end[1]+dy*.029],edge=[end[0]+dx*.113,end[1]+dy*.113];
+ line([end,fan],'#69736a',.037);
+ for(let j=0;j<7;j++){
+  const w=(j-3)*.035;
+  const tip=[edge[0]+w,edge[1]+w*.24],mid=[fan[0]+(tip[0]-fan[0])*.69,fan[1]+(tip[1]-fan[1])*.69];
+  line([fan,mid,tip,[tip[0]+dx*.009,tip[1]+.026]],'#a7afa1',.013);
  }
- line([[edge[0]-.013,edge[1]-.088],[edge[0]-.013,edge[1]+.088]],'#647168',.016);
+ line([[edge[0]-.093,edge[1]-.022],[edge[0]+.093,edge[1]+.022]],'#647168',.017);
  oval(farHand[0],farHand[1],.041,.038,'#a98a72');
  const shoulder=[neck[0]-.067,neck[1]+.086],nearHand=shaft(.27),elbow=[shoulder[0]-.027,shoulder[1]+.193];
  line([shoulder,elbow,nearHand],'#564837',.125);
@@ -3665,6 +3668,46 @@ function drawStreetLampPools(){
   ctx.restore();
  }
 }
+// Individual existing windows throughout the middle-distance and harbour.
+ // Houses share a room's timing; office blocks light a scattered subset of panes.
+ const distantRoomPanes=new Set(eveningRooms.flatMap(r=>r.panes));
+ function distantSeed(k,salt=0){const v=Math.sin(k*12.9898+salt*78.233)*43758.5453;return v-Math.floor(v)}
+ // The smaller real windows in the waterfront's last row of buildings
+ // are visual only, with much smaller light sources than the middle distance.
+ const horizonWindowPanes=[
+  [405,451,4,5],[429,456,4,5],[429,472,4,5],[455,453,4,5],[466,454,4,5],[466,466,4,5],
+  [1737,451,3,3],[1755,452,3,3],[1774,452,3,3],[1794,453,3,3],[1816,455,3,3],[1835,456,3,3],[1853,457,3,3],
+  [1768,467,3,3],[1807,469,3,3],[1835,470,3,3],[1855,470,3,3],
+  [2082,460,3,4],[2093,462,3,4],[2174,452,3,4],[2187,453,3,4],[2174,461,3,4],[2187,462,3,4],
+  [2227,455,3,4],[2240,456,3,4],[2227,465,3,4],[2240,466,3,4]
+ ].map(([x,y,w,h],i)=>paneFromPoly([[x,y],[x+w,y],[x+w,y+h],[x,y+h]],9000+i));
+ const distantNightWindows=[...streetPanes,...extraPanes,...horizonWindowPanes].filter(p=>p.cy<825&&!p.warm&&!distantRoomPanes.has(p)).map(p=>{
+  const harbour=p.cy<605,room=harbour||p.id>=2000?p.id:Math.floor((p.id-100)/16)+7000;
+  return {p,room,harbour,selected:distantSeed(room,1)<(harbour?.39:.65),start:116+45*distantSeed(room,2),
+   off:267+20*distantSeed(room,3),strength:.56+.29*distantSeed(room,4),tint:distantSeed(room,5)};
+ }).filter(w=>w.selected);
+ function distantWindowLevel(w,t=elapsed){
+  if(w.p.broken)return 0;
+  if(!watchingTown)return eveningEase((t-(155+(w.start-116)*1.65))/4.5);
+  const phase=watchLightPhase(t),day=Math.floor((t+watchLightingOffset)/300),shift=(distantSeed(w.room,6+day)-.5)*7;
+  return eveningEase((phase-w.start-shift)/3.8)*(1-eveningEase((phase-w.off)/5.5));
+ }
+ function drawDistantNightWindows(){
+  for(const w of distantNightWindows){
+   const p=w.p,level=distantWindowLevel(w);if(level<.002)continue;
+   const ww=p.right-p.left,hh=p.bottom-p.top,t=w.tint;
+   ctx.save();polyPath(ctx,p.poly);ctx.clip();
+   const g=ctx.createLinearGradient(p.left,p.top,p.right,p.bottom);
+   g.addColorStop(0,t<.16?'#e0e7d7':t<.48?'#ffe1ac':'#ebbf83');
+   g.addColorStop(1,t<.16?'#aebeb5':t<.48?'#c89b65':'#b18a5b');
+   ctx.globalAlpha=level*w.strength;ctx.fillStyle=g;
+   ctx.fillRect(p.left,p.top,ww,hh);
+   if(!w.harbour&&ww>6&&hh>7){ctx.globalAlpha=level*.16;ctx.fillStyle='#564638';ctx.fillRect(p.left+ww*.78,p.top,ww*.22,hh);}
+   ctx.restore();
+   if(ww>3&&hh>3){ctx.save();ctx.globalCompositeOperation='screen';
+    harbourGlow(p.cx,p.cy,Math.max(2,ww*.77),Math.max(2,hh*.78),t<.16?'#c2d4cf':'#e7b67c',level*.115);ctx.restore();}
+  }
+ }
 function drawDuskAtmosphere(){
  const n=duskAmount();
  if(n<=.001)return;
@@ -3709,6 +3752,7 @@ function drawDuskAtmosphere(){
   harbourGlow(p.cx,p.cy,Math.max(2,(p.right-p.left)*.65),Math.max(3,(p.bottom-p.top)*.65),'#e8b56c',n*v*.10);
  }
  ctx.restore();
+ drawDistantNightWindows();
  // Restore the vehicle lamp lenses without painting through the foreground roof.
  ctx.save();ctx.beginPath();ctx.rect(0,0,W,H);ctx.moveTo(...foregroundRoofShape[0]);
  for(const q of foregroundRoofShape.slice(1))ctx.lineTo(...q);
