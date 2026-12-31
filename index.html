@@ -2480,13 +2480,16 @@ else if(kind==='officer'){hit.active=false;burst(hit.x,hit.y-hit.s*.45,hit.s*.7,
  if(police.officers.some(o=>o.active)){show('One officer still on scene −150');}
  else{police.state='stopped';show('Police encounter ended −150');}}}
 else if(!hitSceneDetail(shotX,shotY,cannon)){if(!cannon)burst(shotX,shotY,13,'impact');show(ammo?'Impact':'Reload to continue')}updateHUD();checkMission()}
-let watchingTown=false,watchOrigin='game';
+let watchingTown=false,watchOrigin='game',watchLightingOffset=0;
 function enterTownWatch(){
  if(watchingTown)return;
  watchOrigin=!started||finished?'menu':paused?'paused':'game';
  watchingTown=true;ufoTrails.length=0;
  if(watchOrigin==='menu')initialize();
  else if(watchOrigin==='paused'){$('overlay').classList.add('hidden');running=true;paused=false;}
+ // Map the current evening to a corresponding point in the five-minute loop.
+ // A fresh Watch Town begins at the original overcast daylight.
+ watchLightingOffset=(watchOrigin==='menu'?0:elapsed<150?elapsed*.7:elapsed<270?105+(elapsed-150)*.5:165)-elapsed;
  keys={};fireHeld=false;joy={x:0,y:0};resetPad();shotMark=null;recoil=0;flash=0;damageFlash=0;
  $('app').classList.add('watch-mode');$('watch-exit').hidden=false;
  canvas.setAttribute('aria-label','Port Arthur waterfront in Watch town mode');
@@ -3338,7 +3341,12 @@ function drawYardGardener(){
 // The town begins in its original overcast light. Three minutes into an active
 // session it slowly settles into a blue evening; lamps warm up at different times.
 function eveningEase(n){n=clamp(n,0,1);return n*n*(3-2*n);}
-function duskAmount(t=elapsed){return eveningEase((t-150)/120);}
+function watchLightPhase(t=elapsed){return ((t+watchLightingOffset)%300+300)%300;}
+function duskAmount(t=elapsed){
+ if(!watchingTown)return eveningEase((t-150)/120);
+ const phase=watchLightPhase(t);
+ return eveningEase((phase-105)/60)*(1-eveningEase((phase-240)/60));
+}
 const townStreetLamps=[
  // Visible existing poles and lamp heads, scaled by their depth in the scene.
  {px:397,py:916,x:423,y:923,groundX:422,groundY:1057,rx:48,ry:25,on:178,scale:1.0,dir:1},
@@ -3353,7 +3361,11 @@ const townStreetLamps=[
 ];
 const duskMainRoad=[[0,998],[387,1022],[555,1040],[658,1064],[1016,1104],[1500,1144],[1912,1180],[2311,1202],[2311,1320],[1330,1320],[1110,1196],[520,1159],[425,1183],[166,1320],[0,1320],[0,1123]];
 const duskSideRoad=[[425,1024],[562,942],[680,849],[831,741],[963,663],[1002,672],[895,762],[752,876],[623,961],[541,1045]];
-function streetLampLevel(l,t=elapsed){return eveningEase((t-l.on)/9);}
+function streetLampLevel(l,t=elapsed){
+ if(!watchingTown)return eveningEase((t-l.on)/9);
+ const phase=watchLightPhase(t),stagger=(l.on-178)*.5;
+ return eveningEase((phase-120-stagger)/8)*(1-eveningEase((phase-260-stagger*.5)/9));
+}
 function drawDuskLampFixtures(){
  // Fitted to existing poles; the hardware remains visible when unlit.
  for(const l of townStreetLamps){
