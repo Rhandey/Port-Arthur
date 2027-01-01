@@ -1143,10 +1143,7 @@ function streetCurve(base,offset){
 }
 function findStreetStep(actor,base,ahead,dt,width,bike=false,ownVan=null){
  const old=actor.streetOffset||0,dir=actor.dir||1;
- // The child's route along the main street is on the house side. For
- // avoidance there, never swerve deeper into the two moving traffic lanes.
- const safeBikeSide=bike&&base.x>510&&base.x<1460&&base.routeDX>0;
- const offsets=[0,clamp(old,-width,safeBikeSide?0:width),...[.32,.55,.78,1].flatMap(k=>safeBikeSide?[-width*k]:[width*k,-width*k])];
+ const offsets=[0,clamp(old,-width,width),...[.32,.55,.78,1].flatMap(k=>[width*k,-width*k])];
  let best=null,grade=Infinity;
  for(const target of offsets){
   const offset=old+clamp(target-old,-dt*(bike?82:64),dt*(bike?82:64));
@@ -1773,6 +1770,40 @@ function sampleBike(d){
  const a=points[lo],b=points[hi];
  return a.map((v,k)=>v+(b[k]-v)*f);
 }
+// Rare two-lane standstill: look for a short, collision-checked way around
+// stopped traffic, then merge back into the marked cycle route. No jumps.
+function bikeDetour(r,point){
+ if(r.x<510||r.x>1430)return null;
+ const goals=[];
+ for(const d of [r.d+70,r.d+105,r.d+35,r.d-55]){
+  if(d<0||d>bikeRoute.length-100)continue;
+  for(const offset of [0,-18,-34,18,34]){
+   const g=streetCurve(point(d),offset);
+   if(streetRoom(g,r,true,null,0)<1.08)continue;
+   goals.push({d,offset,p:g});
+  }
+ }
+ if(!goals.length)return null;
+ const start={x:r.x,y:r.y,s:r.s},step=6,queue=[{i:0,j:0,p:start,parent:-1}],seen=new Set(['0,0']);
+ const options=[[1,0],[1,-1],[0,-1],[-1,-1],[-1,0],[-1,1],[0,1],[1,1]];
+ const limit=(p,from)=>p.x>r.x-126&&p.x<r.x+150&&p.y>onRoad((p.x-80)/2150,0).y-48&&p.y<onRoad((p.x-80)/2150,0).y+64&&streetRoom(p,r,true,null,0,from)>=1;
+ for(let k=0;k<queue.length&&k<1750;k++){
+  const n=queue[k];
+  const goal=goals.find(g=>Math.hypot(g.p.x-n.p.x,g.p.y-n.p.y)<9&&limit(g.p,n.p));
+  if(goal){
+   const path=[goal.p];let j=k;while(j>0){path.unshift(queue[j].p);j=queue[j].parent}
+   return {path,goal,wait:0};
+  }
+  for(const [di,dj] of options){
+   const i=n.i+di,j=n.j+dj,key=i+','+j;if(seen.has(key))continue;
+   const p={x:start.x+i*step,y:start.y+j*step,s:r.s};
+   if(!limit(p,n.p))continue;
+   if(di&&dj&&(!limit({x:p.x,y:n.p.y,s:r.s},n.p)||!limit({x:n.p.x,y:p.y,s:r.s},n.p)))continue;
+   seen.add(key);queue.push({i,j,p,parent:k});
+  }
+ }
+ return null;
+}
 function updateNeighborhoodBike(dt){
  if(!neighborhoodBike){
   if(elapsed<bikeNextAt)return;
@@ -1792,6 +1823,21 @@ function updateNeighborhoodBike(dt){
  const nearDrive=trial>bikeRoute.length-100;
  const width=nearDrive?Math.max(7,Math.abs(r.streetOffset||0)+3):37+Math.min(15,(r.streetWait||0)*5), look=point(r.d+52);
  r.dir=1;
+ if(r.progressAnchor===undefined||Math.abs(r.d-r.progressAnchor)>10){r.progressAnchor=r.d;r.progressWait=0;}else r.progressWait=(r.progressWait||0)+dt;
+ if(!r.detour&&r.progressWait>3&&elapsed>(r.detourRetry||0)){
+  r.detour=bikeDetour(r,point);r.detourRetry=elapsed+1.2;
+ }
+ if(r.detour){
+  const plan=r.detour,g=plan.path[0],dx=g.x-r.x,dy=g.y-r.y,len=Math.hypot(dx,dy),move=Math.min(len,36*dt);
+  const p={x:r.x+dx/Math.max(.001,len)*move,y:r.y+dy/Math.max(.001,len)*move,s:r.s};
+  if(streetRoom(p,r,true,null,0,r)>=1){
+   r.x=p.x;r.y=p.y;r.speed=36;r.wheel+=move/(r.s*.23);r.crank+=move/(r.s*.31);plan.wait=0;
+   if(len>.1){r.hx+=(dx/len-r.hx)*Math.min(1,dt*9);r.hy+=(dy/len-r.hy)*Math.min(1,dt*9);}
+   if(len<=move+.001)plan.path.shift();
+   if(!plan.path.length){r.d=plan.goal.d;r.streetOffset=plan.goal.offset;r.progressAnchor=r.d;r.progressWait=0;r.detour=null;r.streetWait=0;}
+  }else{r.speed=0;plan.wait+=dt;if(plan.wait>.6)r.detour=null;}
+  return;
+ }
  let pass=findStreetStep(r,point(trial),look,dt,width,true);
  let step=0;
  if(pass){step=trial-r.d;r.d=trial;r.speed=nextSpeed;r.streetWait=0;}
@@ -1939,6 +1985,16 @@ function updateTraffic(dt){
     const cyclist=a===neighborhoodBike;
     const roadY=v.y+(a.x-v.x)*Math.tan(v.roadAngle||0)-4;
     const lateral=Math.abs(a.y-roadY);
+    // Give the little cyclist a much longer approach gap in BOTH lanes.
+    // A moving bike must never get boxed between the noses of two cars.
+    if(cyclist&&lateral<39){
+     const gap=(a.x-v.x)*dir,reach=halfCar(v)+a.s*.57+31;
+     if(gap>=0&&gap<reach+140){
+      const free=Math.max(0,gap-reach);
+      limit=Math.min(limit,free/2150);want=Math.min(want,Math.sqrt(free*145)/2150);
+      if(free<3)blockedByWalker=true;
+     }
+    }
     const clearance=a.s*(cyclist?.22:.17)+10*v.s/40+1.5;
     if(lateral>=clearance)continue;
     const reach=(halfCar(v)+a.s*(cyclist?.57:.25)+6)*Math.sqrt(1-(lateral/clearance)**2);
@@ -1957,16 +2013,26 @@ function updateTraffic(dt){
    // rather than wait for the pedestrian to move through its footprint.
    v.crossWait=blockedByWalker&&v.pace<.004?(v.crossWait||0)+dt:Math.max(0,(v.crossWait||0)-dt*2);
    const following=lane[i+1];
-   const rearGap=following?(v.x-following.x)*dir-halfCar(v)-halfCar(following):120;
-   if(v.crossWait>1.4&&rearGap>19&&!v.deliveryParked&&!v.stopped){
-    const back=Math.min(17*dt,Math.max(0,rearGap-19));
+   let rearGap=following?(v.x-following.x)*dir-halfCar(v)-halfCar(following):120;
+   if(dir===-1&&refuseTruck?.road&&refuseTruck.x>v.x)rearGap=Math.min(rearGap,refuseTruck.x-v.x-halfCar(v)-63*refuseTruck.s/40);
+   if(v.crossWait>1.4&&neighborhoodBike&&(neighborhoodBike.progressWait||0)>2&&Math.abs(neighborhoodBike.x-v.x)<145)v.yieldBike=neighborhoodBike;
+   if(v.yieldBike&&(v.yieldBike!==neighborhoodBike||Math.abs(v.yieldBike.x-v.x)>165))v.yieldBike=null;
+   v.yieldQueue=Boolean(v.yieldBike||lead?.yieldQueue);
+   if(!v.yieldQueue)v.yieldBack=0;
+   if((v.crossWait>1.4||v.yieldQueue)&&rearGap>19&&(!v.yieldQueue||(v.yieldBack||0)<105)&&!v.deliveryParked&&!v.stopped){
+    const back=Math.min(17*dt,Math.max(0,rearGap-19),v.yieldQueue?105-(v.yieldBack||0):Infinity);
     if(back>.001){
      const dest=onRoad(v.t-dir*back/2150,dir>0?1:0);
-     const safe=[...civilians,...zombies,...streetPeople(),neighborhoodBike].every(a=>!a||a.done||(a.alpha??1)<.08||
-      Math.hypot((a.x-dest.x)/(halfCar(v)+a.s*.45),(a.y-dest.y+4)/(12*v.s/40+a.s*.23))>=1);
-     if(safe){v.t-=dir*back/2150;v.wheel-=back/7;Object.assign(v,dest);v.pace=0;v.brake=1;continue;}
+     const safe=[...civilians,...zombies,...streetPeople(),neighborhoodBike].every(a=>{
+      if(!a||a.done||(a.alpha??1)<.08)return true;
+      const rx=halfCar(v)+a.s*.45,ry=12*v.s/40+a.s*.23;
+      const now=Math.hypot((a.x-dest.x)/rx,(a.y-dest.y+4)/ry),prior=Math.hypot((a.x-v.x)/rx,(a.y-v.y+4)/ry);
+      return now>=1||prior<1&&now>prior+.00001;
+     });
+     if(safe){if(v.yieldQueue)v.yieldBack=(v.yieldBack||0)+back;v.t-=dir*back/2150;v.wheel-=back/7;Object.assign(v,dest);v.pace=0;v.brake=1;continue;}
     }
    }
+   if(v.yieldQueue){v.pace=0;v.brake=1;continue;}
    const before=v.pace;
    v.pace+=(want-v.pace)*(1-Math.exp(-dt*(want<v.pace?7:2.6)));
    const step=Math.min(v.pace*dt,limit);
