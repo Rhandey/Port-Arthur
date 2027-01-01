@@ -1,5 +1,5 @@
 // Cache a single copy of each app-shell resource for offline use.
-const CACHE='port-arthur-v68';
+const CACHE='port-arthur-v69';
 const ASSETS=['./','./index.html','./manifest.webmanifest','./favicon.png','./icon-192.png','./icon-512.png','./apple-touch-icon.png'];
 const ROOT=new URL('./',self.location.href);
 const SHELL=new URL('./index.html',ROOT).href;
