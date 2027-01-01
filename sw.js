@@ -1,5 +1,5 @@
-// Refresh the installed game after improving street depth and aligned evening lights.
-const CACHE='port-arthur-v49';
+// Refresh the installed game after extending the sanitation route.
+const CACHE='port-arthur-v50';
 const ASSETS=['./','./index.html','./manifest.webmanifest','./favicon.png','./icon-192.png','./icon-512.png','./apple-touch-icon.png'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(ASSETS)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('port-arthur-')&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
