@@ -1419,7 +1419,7 @@ let deliveryEvent=null,deliveryDue=porchDelivery.first,porchParcels=[];
 let deliveryMorning=0,deliverySlot=0,shopDeliveries=0,homeDeliveries=0,dayShopDeliveries=0;
 function nextDeliveryDestination(){
  const order=refuseCycleCount%2===0?['home','shop','shop','home']:['shop','home','shop','home'];
- if(duskAmount()<.12&&dayShopDeliveries<2&&order[deliverySlot%4]==='shop')return 'shop';
+ if(duskAmount()<.12&&dayShopDeliveries<2&&(order[deliverySlot%4]==='shop'||dayShopDeliveries===1&&elapsed-refuseMorning<180&&!refuseTruck))return 'shop';
  return 'home';
 }
 function resetDeliveries(){
@@ -1473,7 +1473,7 @@ function updateDelivery(dt){
   vehicles.push(van);deliveryEvent={phase:'approach',van,spawnAt:elapsed,courier:null,destination,receiver:null,shopDoor:0};return;
  }
  if(e.phase==='approach'){
-  if(elapsed-e.spawnAt>42){
+  if(elapsed-e.spawnAt>42||e.destination==='shop'&&duskAmount()>.16){
    e.van.deliveryRun=false;deliveryEvent=null;deliveryDue=elapsed+24;
   }
   return;
@@ -2316,11 +2316,17 @@ function updateTraffic(dt){
    // Give this junction a real stop rather than a continuous stream of cars.
    if(!v.police){
     const line=dir>0?208:660,delta=(line-v.x)*dir;
+    // Keep the actual junction clear behind the final sanitation stop.
+    // Traffic that is already through the stop line can roll out; queued
+    // arrivals remain before it until the truck's rear has cleared.
+    const sanitationHold=refuseTruck&&refuseTruck.idx>=refuseTruck.stops.length-1&&refuseTruck.x>200&&
+     (dir<0?v.x>refuseTruck.x:refuseTruck.phase==='collect');
+    const cornerHold=hillCrossReserved()||sanitationHold;
     if(delta<-2)v.cornerDone=true;
-    if(delta>=-2&&(!v.cornerDone||hillCrossReserved())){
+    if(delta>=-2&&(!v.cornerDone||cornerHold)){
      const free=Math.max(0,delta);
      limit=Math.min(limit,free/2150);want=Math.min(want,Math.sqrt(free*150)/2150);
-     if(free<1.5&&v.pace<.003){v.cornerWait=(v.cornerWait||0)+dt;if(v.cornerWait>=.78&&!hillCrossReserved()){v.cornerDone=true;v.cornerWait=0;}}
+     if(free<1.5&&v.pace<.003){v.cornerWait=(v.cornerWait||0)+dt;if(v.cornerWait>=.78&&!cornerHold){v.cornerDone=true;v.cornerWait=0;}}
     }
    }
    const crossing=refuseCrossX();
