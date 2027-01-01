@@ -4447,7 +4447,9 @@ function updateSunAndThunder(dt){
  }
  const daylight=1-eveningEase(duskAmount()/.36);
  if(!sunBreak&&elapsed>=sunDue&&!shower&&daylight>.85&&rainDue-elapsed>24){
-  sunBreak={at:elapsed,length:rand(44,58),from:rand(1200,1320),to:rand(1550,1640)};
+  // A cloud break travels across the neighbourhood rather than targeting one house.
+  const west=rand(430,620),east=rand(1850,2110),westward=sunBreaks%2===1;
+  sunBreak={at:elapsed,length:Math.min(rand(64,78),Math.max(44,rainDue-elapsed+10)),from:westward?east:west,to:westward?west:east};
   sunBreaks++;
  }
  let target=0;
@@ -4467,22 +4469,21 @@ function sunGlow(x,y,rx,ry,color,strength,angle=0){
 }
 function drawSunBreak(){
  if(sunLevel>.002){
-  const a=sunLevel,drift=142*Math.sin(elapsed*.079)+27*Math.sin(elapsed*.136),sx=1330-drift;
+  const a=sunLevel,sx=clamp(sunX-80,240,W-240),sy=978+(sunX-1155)*.065;
   ctx.save();ctx.globalCompositeOperation='screen';
-  // Use the existing break in the photograph, keeping its textured clouds.
-  sunGlow(sx,286,365,107,'#f7dda4',a*.34);
-  sunGlow(sx,300,162,58,'#fff1c6',a*.49);
-  // Broad atmospheric spill, not a hard-edged triangular spotlight.
-  const bx=(sx+sunX)/2,by=646,angle=-Math.atan2(sunX-sx,690);
-  sunGlow(bx,by,195,410,'#fff0d4',a*.065,angle);
-  sunGlow(sunX,984,405,280,'#f8ead1',a*.043,-.12);
-  sunGlow(sunX,1019,230,178,'#fff0dc',a*.022,-.12);
+  // The opening moves with the cloud break. No fixed light source or hard beam.
+  sunGlow(sx,282,455,105,'#f7e4bd',a*.19);
+  sunGlow(sx,295,235,63,'#fff1d4',a*.27);
+  const bx=(sx+sunX)/2,by=642,angle=-Math.atan2(sunX-sx,690);
+  sunGlow(bx,by,280,420,'#fff1d8',a*.022,angle);
+  // Lift the existing photograph's highlights across several roofs and yards.
+  // Keep shadows and texture intact: the light is a broad, slowly moving patch.
   ctx.globalCompositeOperation='soft-light';
-  sunGlow(sunX,982,465,340,'#f8f1df',a*.85,-.12);
+  sunGlow(sunX,sy,700,380,'#faf2df',a*.51,-.07);
   ctx.globalCompositeOperation='color-dodge';
-  sunGlow(sunX,982,385,270,'#a19a8b',a*.45,-.12);
+  sunGlow(sunX,sy,645,325,'#a29b8e',a*.20,-.07);
   ctx.globalCompositeOperation='overlay';
-  sunGlow(sunX,975,405,280,'#e0d9c9',a*.30,-.12);
+  sunGlow(sunX,sy-10,715,370,'#e3dfd3',a*.18,-.07);
   ctx.restore();
  }
 }
