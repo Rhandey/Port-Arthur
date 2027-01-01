@@ -1143,7 +1143,10 @@ function streetCurve(base,offset){
 }
 function findStreetStep(actor,base,ahead,dt,width,bike=false,ownVan=null){
  const old=actor.streetOffset||0,dir=actor.dir||1;
- const offsets=[0,clamp(old,-width,width),...[.32,.55,.78,1].flatMap(k=>[width*k,-width*k])];
+ // The child's route along the main street is on the house side. For
+ // avoidance there, never swerve deeper into the two moving traffic lanes.
+ const safeBikeSide=bike&&base.x>510&&base.x<1460&&base.routeDX>0;
+ const offsets=[0,clamp(old,-width,safeBikeSide?0:width),...[.32,.55,.78,1].flatMap(k=>safeBikeSide?[-width*k]:[width*k,-width*k])];
  let best=null,grade=Infinity;
  for(const target of offsets){
   const offset=old+clamp(target-old,-dt*(bike?82:64),dt*(bike?82:64));
@@ -2518,7 +2521,7 @@ else if(kind==='officer'){hit.active=false;burst(hit.x,hit.y-hit.s*.45,hit.s*.7,
  if(police.officers.some(o=>o.active)){show('One officer still on scene −150');}
  else{police.state='stopped';show('Police encounter ended −150');}}}
 else if(!hitSceneDetail(shotX,shotY,cannon)){if(!cannon)burst(shotX,shotY,13,'impact');show(ammo?'Impact':'Reload to continue')}updateHUD();checkMission()}
-let watchingTown=false,watchOrigin='game',watchLightingOffset=0;
+let watchingTown=false,watchOrigin='game';
 // Quiet, ambient town life: no repeating bird route or soundtrack.
 const townBirds=[];
 const birdTrees=[
@@ -2697,9 +2700,7 @@ function enterTownWatch(){
  watchingTown=true;ufoTrails.length=0;
  if(watchOrigin==='menu')initialize();
  else if(watchOrigin==='paused'){$('overlay').classList.add('hidden');running=true;paused=false;}
- // Map the current evening to a corresponding point in the five-minute loop.
- // A fresh Watch Town begins at the original overcast daylight.
- watchLightingOffset=(watchOrigin==='menu'?0:elapsed<150?elapsed*.7:elapsed<270?105+(elapsed-150)*.5:165)-elapsed;
+ // Preserve the current town's daylight or evening when switching views.
  keys={};fireHeld=false;joy={x:0,y:0};resetPad();shotMark=null;recoil=0;flash=0;damageFlash=0;
  $('app').classList.add('watch-mode');$('watch-controls').hidden=false;beginTownBirds();townSoundTick=elapsed;nextTownChirp=elapsed+rand(2,7);nextTownStep=elapsed+1;startTownAudio();revealTownControls();
  canvas.setAttribute('aria-label','Port Arthur waterfront in Watch town mode');
@@ -3637,12 +3638,15 @@ function drawYardGardener(){
  }
 }
 
-// The town begins in its original overcast light. Three minutes into an active
-// session it slowly settles into a blue evening; lamps warm up at different times.
+// The town stays in daylight through the collection and shopkeeper's cleanup.
+// Only then do dusk, the staggered lights, night and dawn unfold.
 function eveningEase(n){n=clamp(n,0,1);return n*n*(3-2*n);}
-function watchLightPhase(t=elapsed){return ((t+watchLightingOffset)%300+300)%300;}
+function watchLightPhase(t=elapsed){
+ if(refuseEveningAt===null)return clamp((t-refuseMorning)*.42,0,104);
+ const phase=105+Math.max(0,t-refuseEveningAt)*1.7;
+ return watchingTown?Math.min(300,phase):Math.min(239,phase);
+}
 function duskAmount(t=elapsed){
- if(!watchingTown)return eveningEase((t-150)/120);
  const phase=watchLightPhase(t);
  return eveningEase((phase-105)/60)*(1-eveningEase((phase-240)/60));
 }
@@ -3661,7 +3665,6 @@ const townStreetLamps=[
 const duskMainRoad=[[0,998],[387,1022],[555,1040],[658,1064],[1016,1104],[1500,1144],[1912,1180],[2311,1202],[2311,1320],[1330,1320],[1110,1196],[520,1159],[425,1183],[166,1320],[0,1320],[0,1123]];
 const duskSideRoad=[[425,1024],[562,942],[680,849],[831,741],[963,663],[1002,672],[895,762],[752,876],[623,961],[541,1045]];
 function streetLampLevel(l,t=elapsed){
- if(!watchingTown)return eveningEase((t-l.on)/9);
  const phase=watchLightPhase(t),stagger=(l.on-178)*.5;
  return eveningEase((phase-120-stagger)/8)*(1-eveningEase((phase-260-stagger*.5)/9));
 }
@@ -3723,8 +3726,7 @@ function drawStreetLampPools(){
  }).filter(w=>w.selected);
  function distantWindowLevel(w,t=elapsed){
   if(w.p.broken)return 0;
-  if(!watchingTown)return eveningEase((t-(155+(w.start-116)*1.65))/4.5);
-  const phase=watchLightPhase(t),day=Math.floor((t+watchLightingOffset)/300),shift=(distantSeed(w.room,6+day)-.5)*7;
+  const phase=watchLightPhase(t),day=refuseCycleCount,shift=(distantSeed(w.room,6+day)-.5)*7;
   return eveningEase((phase-w.start-shift)/3.8)*(1-eveningEase((phase-w.off)/5.5));
  }
  function drawDistantNightWindows(){
@@ -3859,9 +3861,9 @@ const regentLitter={x:330,y:987,s:.9,kind:'litter',rot:0,picked:false};
 const regentBike={x:414,y:991,s:1};
 const litterPath=walkingRoute([[-95,976,35],[5,984,36],[245,1001,37],[310,1000,36],[330,999,36],[360,1005,36],[390,1016,39],[485,1026,39],[580,1043,40],[800,1061,39],[1000,1084,39],[1210,1105,41],[1510,1129,43],[1810,1154,44],[2070,1177,46],[2460,1211,46]]);
 let litterActor=null,litterDue=52,litterFlight=null,litterCount=0,litterEmptied=0,refuseReturned=0;
-let refuseMorning=0,refuseRound=[],refuseBags=[],refuseTruck=null,refuseWorker=null,refuseFlying=null,refuseCollected=0,refuseCycleCount=0,refuseDone=false;
+let refuseMorning=0,refuseEveningAt=null,refuseRound=[],refuseBags=[],refuseTruck=null,refuseWorker=null,refuseFlying=null,refuseCollected=0,refuseCycleCount=0,refuseDone=false;
 function resetRefuse(){
- regentLitter.picked=false;refuseMorning=0;refuseRound=refuseHomes.map(h=>({...h,phase:'waiting',due:h.delay,actor:null,door:0}));
+ regentLitter.picked=false;refuseMorning=0;refuseEveningAt=null;refuseRound=refuseHomes.map(h=>({...h,phase:'waiting',due:h.delay,actor:null,door:0}));
  refuseBags=[];refuseTruck=null;refuseWorker=null;refuseFlying=null;refuseCollected=0;refuseCycleCount=0;refuseDone=false;litterActor=null;litterFlight=null;litterDue=rand(8,18);litterCount=0;litterEmptied=0;refuseReturned=0;
 }
 function refuseActors(){return [...refuseRound.map(h=>h.actor),refuseWorker,litterActor].filter(Boolean)}
@@ -4101,8 +4103,9 @@ function updateRefuse(dt){
  updateLitter(dt);
  const shop=refuseRound.find(h=>h.id===5);
  if(refuseDone&&(shop?.phase.startsWith('return-')||shop?.phase==='public-return'))updateRefuseHouse(shop,dt);
- if(refuseDone&&watchingTown&&elapsed-refuseMorning>=300&&shop?.phase==='done'){
- refuseMorning=elapsed-watchLightPhase();if(refuseMorning<=0||elapsed-refuseMorning>95)refuseMorning=elapsed;
+ if(refuseDone&&shop?.phase==='done'&&refuseEveningAt===null)refuseEveningAt=elapsed;
+ if(refuseDone&&watchingTown&&refuseEveningAt!==null&&watchLightPhase()>=300&&shop?.phase==='done'){
+ refuseMorning=elapsed;refuseEveningAt=null;
  refuseRound=refuseHomes.map(h=>({...h,phase:'waiting',due:h.delay,actor:null,door:0}));refuseBags=[];refuseTruck=null;refuseWorker=null;refuseFlying=null;refuseDone=false;
  }
  if(refuseDone)return;
@@ -4176,35 +4179,83 @@ function drawRefuseTruck(v){
  drawRefuseSideArt(v,false,1);ctx.restore();
 }
 function drawRefuseSideArt(v,turning,workerAlpha){
- const w=65,h=51,z=v.wheel||0;
+ const z=v.wheel||0;
  if(!turning)harbourGlow(0,2,76,15,'#071015',.86);
- const tire=(x,y,far)=>{ctx.fillStyle='#141b20';ctx.beginPath();ctx.ellipse(x,y,9.7,10.2,0,0,6.283);ctx.fill();if(!far){ctx.fillStyle='#79807a';ctx.beginPath();ctx.ellipse(x,y,5,5.5,0,0,6.283);ctx.fill();ctx.save();ctx.translate(x,y);ctx.rotate(z);ctx.strokeStyle='#b6b7aa';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(-3,0);ctx.lineTo(3,0);ctx.moveTo(0,-3);ctx.lineTo(0,3);ctx.stroke();ctx.restore()}};
- for(const x of [-40,-26,40])tire(x+6,-9,true);
- carFace([[-65,-10],[61,-10],[69,-18],[62,-23],[-58,-23],[-68,-15]],'#313837');
- // The rounded cream-and-olive compactor body, curved roof, ribbed side and rear hopper.
- const body=ctx.createLinearGradient(0,-h,0,-7);body.addColorStop(0,'#c4b997');body.addColorStop(.32,'#a29e77');body.addColorStop(.73,'#7b8060');body.addColorStop(1,'#444e42');
- ctx.fillStyle=body;ctx.beginPath();ctx.moveTo(-54,-14);ctx.lineTo(-56,-38);ctx.quadraticCurveTo(-55,-53,-39,-56);ctx.lineTo(4,-56);ctx.quadraticCurveTo(17,-52,18,-39);ctx.lineTo(18,-12);ctx.closePath();ctx.fill();
- carFace([[-52,-45],[-40,-57],[4,-57],[19,-47],[13,-40],[-40,-40]],'#bbb393');
- carFace([[-56,-38],[-66,-32],[-66,-15],[-53,-12],[-48,-22]],'#55634e');
- carFace([[-66,-31],[-58,-35],[-49,-29],[-53,-18],[-68,-17]],'#202b29');
- carFace([[-69,-16],[-51,-18],[-49,-13],[-69,-10]],'#a6a18a');
- ctx.strokeStyle='#545f4b';ctx.lineWidth=1.4;for(let x=-44;x<15;x+=14){ctx.beginPath();ctx.moveTo(x,-44);ctx.lineTo(x,-16);ctx.stroke()}
- ctx.fillStyle='#d8d2b1';ctx.fillRect(-43,-35,51,11);ctx.save();ctx.translate(-17,0);if(v.dir<0)ctx.scale(-1,1);ctx.fillStyle='#465341';ctx.font='bold 5.8px sans-serif';ctx.textAlign='center';ctx.fillText('PORT ARTHUR',0,-30.7);ctx.font='4.1px sans-serif';ctx.fillText('SANITATION',0,-26.4);ctx.restore();
- // Long-nose late-sixties / seventies cab and contrasting painted hood.
- const cab=ctx.createLinearGradient(0,-48,0,-8);cab.addColorStop(0,'#d4c8a3');cab.addColorStop(.6,'#a7a07c');cab.addColorStop(1,'#5c6551');
- carFace([[19,-13],[19,-42],[27,-51],[45,-50],[49,-34],[62,-29],[66,-13]],cab);
- carFace([[27,-49],[43,-49],[47,-34],[26,-34]],'#30464f');
- carFace([[44,-49],[54,-45],[57,-33],[49,-34]],'#62777c');
- carFace([[49,-33],[60,-30],[68,-25],[64,-21],[49,-24]],'#b7ad8b');
- carFace([[63,-23],[69,-25],[69,-13],[64,-11]],'#7e8678');
- ctx.strokeStyle='#303d3a';ctx.lineWidth=1;ctx.strokeRect(22,-33,24,19);
- ctx.fillStyle='#c3c9bc';ctx.fillRect(41,-24,4,1.3);ctx.fillRect(65,-22,4,8);ctx.fillRect(-70,-13,6,2);
- // Driver seated behind the glass, cap and shoulders inside the side window.
- ctx.fillStyle='#bea48a';ctx.beginPath();ctx.ellipse(35,-43,3,3.4,0,0,6.283);ctx.fill();ctx.fillStyle='#626c53';ctx.fillRect(31,-46,8,2);ctx.fillRect(31,-39,10,4);
- ctx.fillStyle='#f7d79b';ctx.fillRect(65,-20,4,3);ctx.fillStyle='#b63c2e';ctx.fillRect(-66,-20,3,3);
- for(const x of [-40,-26,40])tire(x,-2,false);
- ctx.fillStyle='#a3aea0';ctx.fillRect(-72,-3,13,2.5);ctx.fillRect(25,-9,21,2.2);
- ctx.strokeStyle='#9da28b';ctx.lineWidth=1.3;ctx.beginPath();ctx.moveTo(-67,-14);ctx.lineTo(-67,-32);ctx.lineTo(-62,-32);ctx.stroke();
+ const stroke=(pts,c,w=1)=>{ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle=c;ctx.lineWidth=w;ctx.beginPath();ctx.moveTo(...pts[0]);for(const pt of pts.slice(1))ctx.lineTo(...pt);ctx.stroke()};
+ const oval=(x,y,rx,ry,c)=>{ctx.fillStyle=c;ctx.beginPath();ctx.ellipse(x,y,rx,ry,0,0,6.283);ctx.fill()};
+ const tire=(x,y,far)=>{
+  oval(x,y,10.3,10.7,'#1b2020');
+  if(far)return;
+  const rubber=ctx.createRadialGradient(x-2,y-3,1,x,y,10.5);rubber.addColorStop(0,'#4d4d42');rubber.addColorStop(.67,'#44473f');rubber.addColorStop(1,'#242a27');
+  oval(x,y,9.3,9.6,rubber);oval(x,y,6.9,7.2,'#7c7d70');oval(x,y,5.6,5.8,'#9c9888');oval(x,y,3.9,4.1,'#373d38');
+  ctx.save();ctx.translate(x,y);ctx.rotate(z);for(let i=0;i<6;i++){const q=i*Math.PI/3;oval(Math.cos(q)*4.6,Math.sin(q)*4.6,.65,.65,'#c5bfae');}ctx.restore();oval(x,y,1.6,1.7,'#62675e');
+ };
+ // Single front and rear axles, substantial chassis and step.
+ for(const x of [-33,44])tire(x+5,-8,true);
+ carFace([[-65,-11],[63,-11],[69,-19],[57,-23],[-55,-23],[-68,-17]],'#333a36');
+ carFace([[-46,-12],[24,-12],[24,-6],[-48,-6]],'#353a33');
+ // Tall rectangular ivory packer body with a shallow raised roof and recessed side panels.
+ const cream=ctx.createLinearGradient(0,-59,0,-10);cream.addColorStop(0,'#e3dfc7');cream.addColorStop(.27,'#ceccb7');cream.addColorStop(.58,'#bcbba4');cream.addColorStop(1,'#928f7c');
+ carFace([[-41,-58],[22,-58],[29,-50],[27,-16],[-42,-12],[-48,-25],[-48,-49]],cream);
+ carFace([[-41,-58],[-33,-62],[20,-62],[29,-55],[22,-51],[-44,-53]],'#e4dfc7');
+ stroke([[-42,-54],[24,-54]],'#ece6ce',1.2);
+ carFace([[-42,-47],[26,-47],[26,-43],[-44,-43]],'#ded8be');
+ stroke([[-39,-42],[25,-42]],'#8a8f80',.8);
+ carFace([[-43,-41],[25,-41],[25,-19],[-42,-15]],'#c6c2ab');
+ for(const x of [-40,3,25]){
+  stroke([[x,-44],[x,-17]],'#7c8375',1.2);
+  stroke([[x+1.2,-44],[x+1.2,-17]],'#e1dac0',.9);
+ }
+ // Recessed maintenance hatch on the side and latch (as on the period truck).
+ const hatch=ctx.createLinearGradient(7,-42,18,-23);hatch.addColorStop(0,'#d3cdb7');hatch.addColorStop(1,'#aaa995');
+ carFace([[7,-41],[21,-41],[21,-23],[7,-22]],hatch);
+ stroke([[7,-22],[7,-41],[21,-41],[21,-23],[7,-22]],'#777b6d',.8);
+ stroke([[19,-32],[23,-32],[23,-30]],'#61695f',1.15);
+ stroke([[-43,-17],[25,-20]],'#e0d9bc',1.1);
+ ctx.save();ctx.translate(-2,0);if(v.dir<0)ctx.scale(-1,1);ctx.fillStyle='#41493f';ctx.font='bold 6.2px sans-serif';ctx.textAlign='center';ctx.fillText('SANITATION',0,-47.5);ctx.font='3.4px sans-serif';ctx.fillText('PORT ARTHUR',v.dir<0?16:-16,-35.1);ctx.restore();
+ // Rounded, sloping rear-loading hopper: mostly open, with curved pale side
+ // rails and a hinged packing plate, not a box or an exposed pile.
+ const hopper=ctx.createLinearGradient(-69,-47,-42,-14);hopper.addColorStop(0,'#bfbba2');hopper.addColorStop(.55,'#a6a38d');hopper.addColorStop(1,'#737969');
+ ctx.fillStyle=hopper;ctx.beginPath();ctx.moveTo(-43,-57);ctx.bezierCurveTo(-57,-53,-68,-43,-70,-30);ctx.quadraticCurveTo(-72,-19,-63,-12);ctx.lineTo(-43,-13);ctx.lineTo(-39,-51);ctx.closePath();ctx.fill();
+ ctx.fillStyle='#373b34';ctx.beginPath();ctx.moveTo(-60,-46);ctx.quadraticCurveTo(-69,-36,-68,-25);ctx.lineTo(-62,-20);ctx.lineTo(-55,-25);ctx.lineTo(-53,-44);ctx.closePath();ctx.fill();
+ carFace([[-66,-31],[-55,-35],[-54,-29],[-66,-26]],'#77786a');
+ carFace([[-69,-24],[-52,-25],[-51,-19],[-63,-15],[-69,-17]],'#9e9b83');
+ ctx.strokeStyle='#e1d8ba';ctx.lineWidth=2.3;ctx.beginPath();ctx.moveTo(-43,-56);ctx.bezierCurveTo(-61,-52,-74,-31,-66,-14);ctx.stroke();
+ ctx.strokeStyle='#eeead2';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(-38,-57);ctx.bezierCurveTo(-54,-49,-61,-31,-56,-15);ctx.stroke();
+ // Hinge and compacting linkage along the curved tailgate.
+ stroke([[-40,-52],[-49,-32],[-52,-20]],'#555e51',3.5);
+ stroke([[-41,-49],[-48,-34]],'#c6c9b8',2.3);
+ oval(-40,-52,2.2,2.3,'#747a68');oval(-52,-20,2,2.1,'#777969');
+ carFace([[-71,-13],[-51,-15],[-50,-11],[-71,-9]],'#b9b29a');
+ for(const [x,y] of [[-44,-51],[-41,-19],[5,-21],[24,-22],[-58,-16],[-49,-30]]){
+  oval(x,y,.9,.65,'#94846d');stroke([[x,y],[x+.75,y+1]],'#857964',.55);
+ }
+ // Vintage conventional cab, separate long hood and rounded white front fender.
+ const cab=ctx.createLinearGradient(0,-48,0,-7);cab.addColorStop(0,'#e9e3cd');cab.addColorStop(.52,'#c9c5ae');cab.addColorStop(1,'#9b9d8b');
+ ctx.fillStyle=cab;ctx.beginPath();ctx.moveTo(27,-14);ctx.lineTo(27,-43);ctx.quadraticCurveTo(32,-50,40,-49);ctx.lineTo(46,-48);ctx.quadraticCurveTo(48,-43,51,-34);ctx.lineTo(62,-32);ctx.quadraticCurveTo(68,-30,69,-24);ctx.lineTo(69,-12);ctx.closePath();ctx.fill();
+ carFace([[29,-43],[33,-47],[42,-47],[47,-34],[29,-34]],'#34484d');
+ carFace([[43,-47],[49,-44],[54,-34],[48,-34]],'#74898a');
+ stroke([[43,-47],[47,-34]],'#d9d5bd',.9);stroke([[49,-44],[54,-34]],'#3f504e',.65);
+ // Driver in the window, seated at the wheel.
+ oval(38,-42,3.2,3.5,'#bba289');ctx.fillStyle='#626c53';ctx.fillRect(34,-45.5,8,2.1);ctx.fillRect(34,-38.6,10,4.2);
+ stroke([[29,-33],[29,-14],[48,-14],[48,-33]],'#797e70',.8);
+ stroke([[40,-26],[44,-26]],'#7a8277',1.1);
+ oval(35,-24,3.1,3.1,'#9d8c63');oval(35,-24,1.6,1.6,'#695b46');
+ carFace([[51,-35],[63,-33],[69,-28],[65,-25],[50,-27]],'#d9d4bd');
+ stroke([[52,-32],[64,-30]],'#f1ecd5',.8);stroke([[48,-30],[51,-28],[51,-19]],'#7c8475',.7);
+ // The curved fender wraps over the front tire, separate from the hood.
+ ctx.fillStyle='#e0dec7';ctx.beginPath();ctx.moveTo(30,-10);ctx.quadraticCurveTo(31,-22,43,-23);ctx.quadraticCurveTo(57,-24,61,-9);ctx.lineTo(56,-9);ctx.quadraticCurveTo(54,-18,44,-18);ctx.quadraticCurveTo(35,-18,35,-9);ctx.closePath();ctx.fill();
+ carFace([[64,-25],[70,-26],[70,-14],[65,-13]],'#5d655b');
+ for(let y=-23;y<-15;y+=2)stroke([[65.5,y],[69.5,y-.3]],'#b0b1a2',.65);
+ oval(65,-22,2.8,2.6,'#eee1a3');oval(-67,-18,1.9,2.1,'#a23729');
+ stroke([[70,-11],[63,-10]],'#b6b8a9',1.9);
+ stroke([[25,-10],[34,-10]],'#b3b6a2',2.1);
+ stroke([[49,-38],[52,-38],[52,-35]],'#8f9687',.7);oval(52,-38,1.2,1.7,'#a7aba1');
+ for(const x of [-33,44])tire(x,-2,false);
+ // Rear wheel arch and weathered steel step and handrail.
+ ctx.strokeStyle='#ded7bb';ctx.lineWidth=1.3;ctx.beginPath();ctx.arc(-33,-2,11.2,Math.PI*1.07,Math.PI*1.93);ctx.stroke();
+ ctx.fillStyle='#a3a697';ctx.fillRect(-72,-3,13,2.5);
+ stroke([[-67,-14],[-67,-32],[-62,-32]],'#9da28b',1.3);
  // Rear worker actually stands on the step between collections.
  if(v.phase!=='collect'&&workerAlpha>.01){
  ctx.save();ctx.globalAlpha*=workerAlpha;
