@@ -473,7 +473,47 @@ function breakFence(x,y,cannon){
   sfx('impact',.65);show(f.gate?'Side gate knocked loose':'Fence boards down');return true;
  }
 }
+// The old pointed white pickets separating the driveway from the neighbouring yard.
+// Ground points run away from the viewer; both the board height and spacing recede.
+const drivewayPicketGround=[[1502,1004,9.5],[1511,1037,12],[1524,1070,15],[1538,1108,18.1]];
+function drivewayPicketAt(t){
+ const f=t*(drivewayPicketGround.length-1),i=Math.min(drivewayPicketGround.length-2,Math.floor(f)),u=f-i;
+ const a=drivewayPicketGround[i],b=drivewayPicketGround[i+1];
+ return a.map((v,j)=>v+(b[j]-v)*u);
+}
+function drawDrivewayPickets(){
+ ctx.save();
+ // The ground contact line anchors the pickets to the pavement edge.
+ ctx.strokeStyle='#161b18a0';ctx.lineWidth=2.2;ctx.beginPath();for(let i=0;i<drivewayPicketGround.length;i++){const [x,y]=drivewayPicketGround[i];if(i===0)ctx.moveTo(x+1,y);else ctx.lineTo(x+1,y)}ctx.stroke();
+ // The two old horizontal rails follow exactly the same receding ground line.
+ for(const frac of [.34,.71]){
+  for(let i=0;i<drivewayPicketGround.length-1;i++){
+   const [x,y,h]=drivewayPicketGround[i],[ex,ey,eh]=drivewayPicketGround[i+1];
+   polyPath(ctx,[[x,y-h*frac],[ex,ey-eh*frac],[ex,ey-eh*(frac-.091)],[x,y-h*(frac-.091)]]);
+   const g=ctx.createLinearGradient(x,y,ex,ey);g.addColorStop(0,'#8b8b7e');g.addColorStop(1,'#b5b2a3');ctx.fillStyle=g;ctx.fill();
+   ctx.strokeStyle='#625e52';ctx.lineWidth=.35;ctx.stroke();
+  }
+ }
+ // Perspective spacing: more closely packed toward the far end. Paint in depth order.
+ const n=14;
+ for(let i=0;i<n;i++){
+  const t=Math.pow(i/(n-1),1.17),[x,y,h]=drivewayPicketAt(t);
+  const w=h*.125*(.94+.075*Math.sin(i*3.7)),loose=i===9;
+  const angle=loose?-.20:.012*Math.sin(i*1.7),col=loose?'#c9c6b7':i%5===0?'#afad9f':'#c7c3b5';
+  ctx.save();ctx.translate(x,y);ctx.rotate(angle);ctx.globalAlpha=.72+.28*t;
+  const g=ctx.createLinearGradient(-w*.5,-h,w*.5,0);g.addColorStop(0,col);g.addColorStop(.5,i%4===0?'#e1ded0':'#d8d4c6');g.addColorStop(1,'#a7a393');
+  polyPath(ctx,[[-w*.5,0],[-w*.5,-h*.86],[0,-h],[w*.5,-h*.86],[w*.5,0]]);
+  ctx.fillStyle=g;ctx.fill();ctx.strokeStyle='#777568';ctx.lineWidth=.27;ctx.stroke();
+  // A little chipped paint and worn end grain without a repeating decal.
+  ctx.strokeStyle=i%3?'#948b7780':'#776c5f80';ctx.lineWidth=.31;ctx.beginPath();ctx.moveTo(-w*.22,-h*.65);ctx.lineTo(-w*.13,-h*(.40+.08*Math.sin(i)));ctx.stroke();
+  if(i%4===0){ctx.fillStyle='#8f83715e';ctx.fillRect(w*.07,-h*.28,w*.33,h*.18);}
+  ctx.restore();
+ }
+ ctx.restore();
+}
+
 function drawFences(){
+ drawDrivewayPickets();
  for(const f of fenceRuns)for(const m of f.segments){
   if(m.at===null)continue;
   const age=elapsed-m.at;
