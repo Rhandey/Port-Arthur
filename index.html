@@ -1919,7 +1919,13 @@ function updateTraffic(dt){
     limit=Math.max(0,gap-16)/2150;
     want=Math.min(want,(lead.pace||0)+Math.max(0,gap-24)/1450);
    }
-   if(refuseTruck?.road&&dir===-1&&v.x>refuseTruck.x){const gap=v.x-refuseTruck.x-halfCar(v)-63*refuseTruck.s/40;limit=Math.min(limit,Math.max(0,gap-15)/2150);want=Math.min(want,(refuseTruck.pace||0)+Math.max(0,gap-24)/1450)}
+   if(refuseTruck?.road&&dir===-1&&v.x>refuseTruck.x){const gap=v.x-refuseTruck.x-halfCar(v)-63*refuseTruck.s/40;const extra=refuseStoreStop()?36:15;limit=Math.min(limit,Math.max(0,gap-extra)/2150);want=Math.min(want,(refuseTruck.pace||0)+Math.max(0,gap-extra-9)/1450)}
+   const crossing=refuseCrossX();
+   if(crossing!==null&&refuseTruck.phase==='collect'&&dir===1){
+    const gap=(crossing-v.x)*dir-halfCar(v)-22;
+    // Let cars already inside the crossing roll out; hold arriving traffic.
+    if(gap>=-1){const free=Math.max(0,gap);limit=Math.min(limit,free/2150);want=Math.min(want,Math.sqrt(free*180)/2150);}
+   }
    for(const a of [...civilians,...zombies,...streetPeople(),neighborhoodBike]){
     if(!a||a.done||(a.alpha??1)<.08)continue;
     if(a===deliveryEvent?.courier&&v===deliveryEvent.van)continue;
@@ -2905,6 +2911,11 @@ function movingFigure(a,undead){
   shape([[neckX-.057,neckY-.009],[neckX+.094,neckY+.023],[neckX+.026,neckY+.14]],undead?shade:look===0?'#bcb2a0':'#958e7e');
   stroke([[neckX+.026,neckY+.142],[rock+.048,hips-.039]],shade,.023);
  }
+ if(a.shopkeeper){
+  shape([[neckX-.10,neckY+.09],[neckX+.095,neckY+.10],[rock+.17,hips+.17],[rock-.14,hips+.16]],away?'#b8b5a2':'#ded8c2');
+  stroke([[rock-.12,hips-.10],[rock+.13,hips-.095]],'#8e8876',.018);
+  if(!away){shape([[rock-.05,hips-.04],[rock+.065,hips-.04],[rock+.063,hips+.063],[rock-.05,hips+.065]],'#b4ae98');stroke([[rock-.05,hips-.04],[rock+.065,hips-.04]],'#eee6d2',.016)}
+ }
  if(undead){
   shape([[rock-.13,hips-.085],[rock-.06,hips-.117],[rock-.083,hips-.027],[rock-.138,hips+.011]],shade);
   stroke([[neckX-.072,neckY+.20],[neckX-.024,neckY+.224],[neckX-.053,neckY+.263]],lit,.031);
@@ -3786,7 +3797,7 @@ function drawDuskAtmosphere(){
  ctx.restore();
 }
 
-function sceneDraw(viewZoom){if(image.complete&&image.naturalWidth){ctx.drawImage(image,0,0,W,H);drawWeather()}else{ctx.fillStyle='#14212e';ctx.fillRect(0,0,W,H)}drawHarbour();drawRegentVariety();drawFences();drawPhotoProps();for(const v of vehicles)trafficLight(v);drawTailpipeMist();drawStreetCorner();drawDuskLampFixtures();drawStreetLampPools();drawPorchLights();drawFacadeScars();drawWallSmoke();drawEveningRooms();for(const d of allDoors)if(d.hp<2||d.metal)drawBrokenDoor(d);for(const p of allPanes)if(p.broken)drawBrokenPane(p);let layers=[...zombies.map(o=>({o,k:'zombie'})),...civilians.map(o=>({o,k:'civilian'})),...vehicles.map(o=>({o,k:'vehicle'})),...wrecks.map((o,i)=>({o,k:'wreck',heavy:i>=wrecks.length-4}))];layers.push({o:heritageMailbox,k:'mailbox'},{o:regentPole,k:'regent-pole'});for(const pole of streetDepthPoles)layers.push({o:pole,k:'depth-pole'});if(neighborhoodBike)layers.push({o:neighborhoodBike,k:'bicycle'});if(deliveryEvent?.courier)layers.push({o:deliveryEvent.courier,k:'courier'});if(porchVisit?.actor)layers.push({o:porchVisit.actor,k:'resident'});if(residentErrand?.actor)layers.push({o:residentErrand.actor,k:'errand'});if(neighbourErrand?.actor)layers.push({o:neighbourErrand.actor,k:'errand'});drawHomeDoor();drawNeighbourDoor();regentDoorForErrand();drawPorchParcels();for(const h of refuseRound)refuseDoor(h);for(const b of refuseBags)if(!b.picked)layers.push({o:b,k:'refuse-bag'});for(const a of refuseActors())layers.push({o:a,k:'refuse-person'});if(refuseTruck)layers.push({o:refuseTruck,k:'refuse-truck'});drawYardGardener();if(police?.state==='officer')for(const o of police.officers)if(o.active)layers.push({o,k:o.role});layers.sort((a,b)=>a.o.y-b.o.y);for(let {o,k,heavy} of layers){if(k==='zombie')zombie(o);else if(k==='civilian')civilian(o);else if(k==='vehicle'){carDraw(o);if(o.hp===1)damageSmoke(o)}else if(k==='wreck'){drawCarRemnants(o);fireOnCar(o,heavy)}else if(k==='mailbox')drawHeritageMailbox();else if(k==='regent-pole')drawRegentPole();else if(k==='depth-pole')drawDepthPole(o);else if(k==='bicycle')drawNeighborhoodBike(o);else if(k==='courier')courierDraw(o);else if(k==='resident')residentDraw(o);else if(k==='errand')drawErrandResident(o);else if(k==='refuse-bag')refuseBagArt(o.x,o.y,o.s,o.rot);else if(k==='refuse-person')drawRefusePerson(o);else if(k==='refuse-truck')drawRefuseTruck(o);else if(k==='partner')drawPartner(o);else officerDraw(o)}if(refuseFlying){ctx.save();ctx.globalAlpha=refuseFlying.alpha;refuseBagArt(refuseFlying.x,refuseFlying.y,refuseFlying.s,refuseFlying.rot);ctx.restore()}drawParkedHoodPlumes();foregroundRoof();drawFoliageDetails(viewZoom);drawTownBirds();if(!watchingTown){drawUfoTrails();for(const t of targets)drawUfo(t);}for(let e of effects){if(e.noRing)continue;ctx.save();ctx.translate(e.x,e.y);let f=e.age/1.1;ctx.globalAlpha=(1-f)*.9;let color=e.type==='drone'?'#ff963f':e.type==='zombie'?'#9cdd66':e.type==='glass'?'#b8e9ff':'#ffca82';if(e.type==='drone'){let r=e.s*(.6+f*2.4),g=ctx.createRadialGradient(0,0,0,0,0,r);g.addColorStop(0,'rgba(255,247,203,0.95)');g.addColorStop(.28,'rgba(255,173,60,0.88)');g.addColorStop(.7,'rgba(218,74,25,.45)');g.addColorStop(1,'rgba(50,36,24,0)');ctx.fillStyle=g;ctx.beginPath();ctx.arc(0,0,r,0,6.283);ctx.fill()}ctx.strokeStyle=color;ctx.lineWidth=4*(1-f)+1;ctx.beginPath();ctx.arc(0,0,e.s*(.6+f*3),0,6.283);ctx.stroke();if(e.type==='drone'&&f>.18){ctx.globalAlpha=(1-f)*.35;ctx.fillStyle='#222a2d';for(let i=0;i<6;i++){ctx.beginPath();ctx.arc(Math.sin(i*2.1)*e.s*f,-e.s*f*2+Math.cos(i*2.1)*e.s*.7,e.s*(.35+f*.5),0,6.283);ctx.fill()}}ctx.restore()}for(let p of particles){ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.rot);ctx.globalAlpha=Math.max(0,1-p.age/p.life);ctx.fillStyle=p.type==='porchGlass'?(p.s>1.6?'#ffe7bc':'#c6efff'):p.type==='glass'?'#c6efff':p.type==='zombie'?'#a7d879':p.type==='drone'?(p.s>4?'#c45a2e':'#ffe0a0'):p.type==='carChip'?(p.s>1.5?'#a4acb3':'#526876'):p.type==='metal'?'#596068':p.type==='stone'?'#c1bdb3':p.type==='wood'?'#a18a6c':'#ffd2a0';if(p.type==='mailGlint'){
+function sceneDraw(viewZoom){if(image.complete&&image.naturalWidth){ctx.drawImage(image,0,0,W,H);drawWeather()}else{ctx.fillStyle='#14212e';ctx.fillRect(0,0,W,H)}drawHarbour();drawRegentVariety();drawFences();drawPhotoProps();for(const v of vehicles)trafficLight(v);drawTailpipeMist();drawStreetCorner();drawDuskLampFixtures();drawStreetLampPools();drawPorchLights();drawFacadeScars();drawWallSmoke();drawEveningRooms();for(const d of allDoors)if(d.hp<2||d.metal)drawBrokenDoor(d);for(const p of allPanes)if(p.broken)drawBrokenPane(p);let layers=[...zombies.map(o=>({o,k:'zombie'})),...civilians.map(o=>({o,k:'civilian'})),...vehicles.map(o=>({o,k:'vehicle'})),...wrecks.map((o,i)=>({o,k:'wreck',heavy:i>=wrecks.length-4}))];layers.push({o:heritageMailbox,k:'mailbox'},{o:regentPole,k:'regent-pole'});for(const pole of streetDepthPoles)layers.push({o:pole,k:'depth-pole'});if(neighborhoodBike)layers.push({o:neighborhoodBike,k:'bicycle'});if(deliveryEvent?.courier)layers.push({o:deliveryEvent.courier,k:'courier'});if(porchVisit?.actor)layers.push({o:porchVisit.actor,k:'resident'});if(residentErrand?.actor)layers.push({o:residentErrand.actor,k:'errand'});if(neighbourErrand?.actor)layers.push({o:neighbourErrand.actor,k:'errand'});drawHomeDoor();drawNeighbourDoor();regentDoorForErrand();drawPorchParcels();for(const h of refuseRound)refuseDoor(h);for(const b of refuseBags)if(!b.picked)layers.push({o:b,k:'refuse-bag'});for(const a of refuseActors())layers.push({o:a,k:'refuse-person'});if(refuseTruck)layers.push({o:refuseTruck,k:'refuse-truck'});drawYardGardener();if(police?.state==='officer')for(const o of police.officers)if(o.active)layers.push({o,k:o.role});layers.sort((a,b)=>a.o.y-b.o.y);for(let {o,k,heavy} of layers){if(k==='zombie')zombie(o);else if(k==='civilian')civilian(o);else if(k==='vehicle'){carDraw(o);if(o.hp===1)damageSmoke(o)}else if(k==='wreck'){drawCarRemnants(o);fireOnCar(o,heavy)}else if(k==='mailbox')drawHeritageMailbox();else if(k==='regent-pole')drawRegentPole();else if(k==='depth-pole')drawDepthPole(o);else if(k==='bicycle')drawNeighborhoodBike(o);else if(k==='courier')courierDraw(o);else if(k==='resident')residentDraw(o);else if(k==='errand')drawErrandResident(o);else if(k==='refuse-bag')refuseItemArt(o);else if(k==='refuse-person')drawRefusePerson(o);else if(k==='refuse-truck')drawRefuseTruck(o);else if(k==='partner')drawPartner(o);else officerDraw(o)}if(refuseFlying){ctx.save();ctx.globalAlpha=refuseFlying.alpha;refuseBagArt(refuseFlying.x,refuseFlying.y,refuseFlying.s,refuseFlying.rot);if(refuseFlying.count===2)refuseBagArt(refuseFlying.x+5,refuseFlying.y-4,refuseFlying.s*.88,-refuseFlying.rot);ctx.restore()}drawParkedHoodPlumes();foregroundRoof();drawFoliageDetails(viewZoom);drawTownBirds();if(!watchingTown){drawUfoTrails();for(const t of targets)drawUfo(t);}for(let e of effects){if(e.noRing)continue;ctx.save();ctx.translate(e.x,e.y);let f=e.age/1.1;ctx.globalAlpha=(1-f)*.9;let color=e.type==='drone'?'#ff963f':e.type==='zombie'?'#9cdd66':e.type==='glass'?'#b8e9ff':'#ffca82';if(e.type==='drone'){let r=e.s*(.6+f*2.4),g=ctx.createRadialGradient(0,0,0,0,0,r);g.addColorStop(0,'rgba(255,247,203,0.95)');g.addColorStop(.28,'rgba(255,173,60,0.88)');g.addColorStop(.7,'rgba(218,74,25,.45)');g.addColorStop(1,'rgba(50,36,24,0)');ctx.fillStyle=g;ctx.beginPath();ctx.arc(0,0,r,0,6.283);ctx.fill()}ctx.strokeStyle=color;ctx.lineWidth=4*(1-f)+1;ctx.beginPath();ctx.arc(0,0,e.s*(.6+f*3),0,6.283);ctx.stroke();if(e.type==='drone'&&f>.18){ctx.globalAlpha=(1-f)*.35;ctx.fillStyle='#222a2d';for(let i=0;i<6;i++){ctx.beginPath();ctx.arc(Math.sin(i*2.1)*e.s*f,-e.s*f*2+Math.cos(i*2.1)*e.s*.7,e.s*(.35+f*.5),0,6.283);ctx.fill()}}ctx.restore()}for(let p of particles){ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.rot);ctx.globalAlpha=Math.max(0,1-p.age/p.life);ctx.fillStyle=p.type==='porchGlass'?(p.s>1.6?'#ffe7bc':'#c6efff'):p.type==='glass'?'#c6efff':p.type==='zombie'?'#a7d879':p.type==='drone'?(p.s>4?'#c45a2e':'#ffe0a0'):p.type==='carChip'?(p.s>1.5?'#a4acb3':'#526876'):p.type==='metal'?'#596068':p.type==='stone'?'#c1bdb3':p.type==='wood'?'#a18a6c':'#ffd2a0';if(p.type==='mailGlint'){
  ctx.lineCap='round';ctx.lineWidth=1.25;const fade=ctx.createLinearGradient(-13,0,1,0);
  fade.addColorStop(0,'#ffa35100');fade.addColorStop(.54,'#ffc16fd9');fade.addColorStop(1,'#fff0c6');
  ctx.strokeStyle=fade;ctx.beginPath();ctx.moveTo(-13,0);ctx.lineTo(1,0);ctx.stroke();
@@ -3832,9 +3843,12 @@ const refuseCrewWear=['#b8b69d','#8d9171','#526046','#3c4346','#bf987c','#805d4b
 const refuseHomes=[
  {id:4,walk:errandStoop,bagX:1420,count:2,delay:60},
  ...neighbourHomes.map((home,i)=>({id:i,walk:home.walk,bagX:home.walk.at(-1)[0]+(i%2?12:-12),count:i%2?2:1,delay:66+i*5,home}))
+,
+ {id:5,walk:[[364,985,32.3],[364,993,33],[360,1000,33.5],[348,1004,34]],bagX:330,bagY:1009,count:4,delay:88,kind:'bin',wear:['#b9b3a2','#84776a','#51483d','#393a36','#d3a98a','#8c5d48','#493d31','none'],shape:{poly:regentDoorShape}},
+ {id:6,walk:[[15,1143,33],[30,1133,34],[47,1125,35],[95,1121,35],[140,1125,35]],bagX:170,bagY:1128,count:2,delay:94,wear:['#829b9d','#536c76','#394952','#42423d','#bd9273','#825f4b','#65513d','fedora']}
 ].map(h=>{
- const curb=onRoad((h.bagX-80)/2150,0);
- return {...h,bagY:curb.y-34,walkRoute:deliveryRoute([...h.walk,[h.bagX,curb.y-35,h.walk.at(-1)[2]]])};
+ const curb=onRoad((h.bagX-80)/2150,0),bagY=h.bagY??curb.y-34;
+ return {...h,bagY,walkRoute:deliveryRoute([...h.walk,[h.bagX,bagY-1,h.walk.at(-1)[2]]])};
 });
 let refuseMorning=0,refuseRound=[],refuseBags=[],refuseTruck=null,refuseWorker=null,refuseFlying=null,refuseCollected=0,refuseCycleCount=0,refuseDone=false;
 function resetRefuse(){
@@ -3843,11 +3857,11 @@ function resetRefuse(){
 }
 function refuseActors(){return [...refuseRound.map(h=>h.actor),refuseWorker].filter(Boolean)}
 function refuseAtHome(id){return refuseRound.some(h=>h.id===id&&h.phase!=='waiting'&&h.phase!=='done')}
-function refuseHouseBusy(id){return id===4?!!(porchVisit||residentErrand):neighbourErrand?.home.id===id}
+function refuseHouseBusy(id){return id===4?!!(porchVisit||residentErrand):id===5?!!(residentErrand?.shopDoor||neighbourErrand?.shopDoor):neighbourErrand?.home.id===id}
 function refusePose(h,progress,dir,carry){
  const a=courierStep({route:h.walkRoute},progress,dir);
- a.courier=false;a.resident=h.id===4;a.neighbourWear=h.home?.wear;a.look=h.id%4;a.alpha=1;
- a.gait=progress*h.walkRoute.length*.25;a.refuseCarry=carry;return a;
+ a.courier=false;a.resident=h.id===4;a.neighbourWear=h.wear||h.home?.wear;a.look=h.id%4;a.shopkeeper=h.id===5;a.alpha=1;
+ a.gait=progress*h.walkRoute.length*(h.kind==='bin'?.34:.25);a.refuseCarry=carry;a.carryKind=h.kind;a.carry=carry?'refuse':null;return a;
 }
 function refuseBagArt(x,y,size=1,rot=0){
  ctx.save();ctx.translate(x,y);ctx.rotate(rot);ctx.scale(size,size);
@@ -3857,18 +3871,36 @@ function refuseBagArt(x,y,size=1,rot=0){
  ctx.strokeStyle='#a1aeaa80';ctx.lineWidth=.6;ctx.beginPath();ctx.moveTo(-2.2,-10);ctx.quadraticCurveTo(-4.1,-5.8,-3.6,-3.5);ctx.moveTo(.8,-10.5);ctx.lineTo(3.2,-6.2);ctx.stroke();
  ctx.strokeStyle='#161c20';ctx.lineWidth=.8;ctx.beginPath();ctx.moveTo(-2.2,-11.7);ctx.lineTo(2.1,-11.7);ctx.stroke();ctx.restore();
 }
+function refuseBinArt(x,y,size=1,rot=0,empty=false){
+ ctx.save();ctx.translate(x,y);ctx.rotate(rot);ctx.scale(size,size);
+ harbourGlow(0,.6,7,2.2,'#11191d',.65);
+ const metal=ctx.createLinearGradient(-7,0,7,0);metal.addColorStop(0,'#4c5959');metal.addColorStop(.23,'#a6b3ad');metal.addColorStop(.48,'#899994');metal.addColorStop(.73,'#697977');metal.addColorStop(1,'#384643');
+ ctx.fillStyle=metal;ctx.beginPath();ctx.moveTo(-6,-17);ctx.lineTo(-5,-2);ctx.quadraticCurveTo(0,1,5,-2);ctx.lineTo(6,-17);ctx.closePath();ctx.fill();
+ for(let i=-4;i<=4;i+=2){ctx.strokeStyle=i%4?'#c0c9bd70':'#35463f80';ctx.lineWidth=.65;ctx.beginPath();ctx.moveTo(i,-15.6);ctx.lineTo(i*.8,-2.5);ctx.stroke()}
+ ctx.strokeStyle='#384746';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(-7,-14);ctx.lineTo(-8,-11);ctx.lineTo(-6,-10);ctx.moveTo(7,-14);ctx.lineTo(8,-11);ctx.lineTo(6,-10);ctx.stroke();
+ ctx.fillStyle=empty?'#172222':'#9ba8a4';ctx.beginPath();ctx.ellipse(0,-17,6.8,2.6,0,0,6.283);ctx.fill();ctx.strokeStyle='#c4c9bd';ctx.lineWidth=.7;ctx.stroke();
+ if(!empty){ctx.fillStyle='#52605b';ctx.fillRect(-2,-21,4,1.6);ctx.fillRect(-2,-20,1,2);ctx.fillRect(1,-20,1,2)}
+ ctx.restore();
+}
+function refuseItemArt(b){if(b.kind==='bin')refuseBinArt(b.x,b.y,b.s,b.rot,b.emptied);else refuseBagArt(b.x,b.y,b.s,b.rot)}
 function drawRefusePerson(a){
  ctx.save();ctx.globalAlpha=a.alpha??1;
  if(a.bend){ctx.translate(a.x,a.y);ctx.scale(1,1-a.bend*.25);ctx.translate(-a.x,-a.y)}
  movingFigure(a,false);ctx.restore();
  if(a.refuseCarry){
+ ctx.save();ctx.globalAlpha=a.alpha??1;
  const face=a.dir*a.routeDX>=0?1:-1,sc=a.s/33;
- for(let j=0;j<a.refuseCarry;j++)refuseBagArt(a.x+face*(a.s*.23+j*6*sc),a.y-a.s*.32+j*2,sc*(a.resident?1.06:.84),face*.13);
+ for(let j=0;j<a.refuseCarry;j++){
+ const x=a.x+face*(a.s*.23+j*6*sc),y=a.y-a.s*.25+j*2;
+ if(a.carryKind==='bin')refuseBinArt(x,y,sc*.9,face*(a.tip?-.5-a.tip*1.9:.13+Math.sin(a.gait)*.10));
+ else refuseBagArt(x,y-a.s*.07,sc*(a.resident?1.06:.84),face*.13);
+ }
+ ctx.restore();
  }
 }
 function refuseDoor(h){
  if(h.door<.01)return;
- const p=h.id===4?houseDoor.poly:h.home.shape.poly;
+ const p=h.id===4?houseDoor.poly:h.shape?.poly||h.home?.shape.poly;if(!p)return;
  clippedShape(p,()=>{ctx.globalAlpha=h.door*.88;ctx.fillStyle='#28292a';const x=p[0][0],y=p[0][1];ctx.fillRect(x-2,y-2,Math.max(...p.map(v=>v[0]))-x+4,Math.max(...p.map(v=>v[1]))-y+4)});
 }
 function updateRefuseHouse(h,dt){
@@ -3877,21 +3909,24 @@ function updateRefuseHouse(h,dt){
  if(elapsed<refuseMorning+h.due||refuseHouseBusy(h.id))return;
  h.phase='out';h.t=0;
  }
- h.t+=dt;const T=Math.max(1.4,h.walkRoute.length/33),t=h.t;
+ if(h.kind==='bin'&&h.phase==='out'&&h.t===0){const j=h.binTrips||0;h.walkRoute=deliveryRoute([...h.walk,[h.bagX-20+j*13,h.bagY+(j%2?1.2:0)-1,34]])}
+ h.t+=dt;const T=Math.max(1.4,h.walkRoute.length/(h.kind==='bin'?26:33)),t=h.t,carry=h.kind==='bin'?1:h.count;
  let a=null;h.door=0;
  if(h.phase==='out'){
  h.door=easeErrand(t/.35)*(1-easeErrand((t-1.2)/.5));
- a=refusePose(h,clamp(t/T,0,1),1,h.count);a.alpha=easeErrand(t/.34);
+ a=refusePose(h,clamp(t/T,0,1),1,carry);a.alpha=easeErrand(t/.34);
  if(t>=T){h.phase='set';h.t=0}
  }else if(h.phase==='set'){
- a=refusePose(h,1,1,t<.65?h.count:0);a.gait=1.5;a.bend=Math.sin(Math.PI*clamp(t/1.3,0,1))*.9;
+ a=refusePose(h,1,1,t<.65?carry:0);a.gait=1.5;a.bend=Math.sin(Math.PI*clamp(t/1.3,0,1))*.9;
  if(t>=.65&&!h.bagsPlaced){h.bagsPlaced=true;
- for(let j=0;j<h.count;j++)refuseBags.push({h:h.id,x:h.bagX+(j?9:-3),y:h.bagY+(j?1.5:0),s:(h.id===4?1.16:.94)*(j?.90:1),rot:(j?-.11:.08),picked:false});
+ if(h.kind==='bin'){
+  const j=h.binTrips||0;refuseBags.push({h:h.id,x:h.bagX-20+j*13,y:h.bagY+(j%2?1.2:0),s:.83,rot:(j%2?-.025:.03),kind:'bin',picked:false});h.binTrips=j+1;
+ }else for(let j=0;j<h.count;j++)refuseBags.push({h:h.id,x:h.bagX+(j?9:-3),y:h.bagY+(j?1.5:0),s:(h.id===4?1.16:.94)*(j?.90:1),rot:(j?-.11:.08),picked:false});
  }
  if(t>=1.3){h.phase='home';h.t=0}
  }else{
  a=refusePose(h,1-clamp(t/T,0,1),-1,0);a.alpha=easeErrand((T-t)/.42);h.door=easeErrand((t-T+1)/.42);
- if(t>=T+.1){h.phase='done';h.actor=null;h.door=0;return}
+ if(t>=T+.1){h.phase=h.kind==='bin'&&h.binTrips<h.count?'out':'done';h.t=0;h.actor=null;h.door=0;h.bagsPlaced=false;return}
  }
  // Make the short driveway walk respect pedestrians, with the same passing logic as errands.
  if(a&&h.actor&&h.phase!=='set'&&a.alpha>.8&&h.actor.alpha>.8){
@@ -3931,6 +3966,11 @@ function refuseTruckGap(v,goal,dt){
  }
  return Math.max(0,step);
 }
+function refuseStoreStop(){return refuseTruck?.stops[refuseTruck.idx]?.id===5}
+function refuseCrossX(){return refuseStoreStop()?refuseRear(refuseTruck).x+12:null}
+function refuseCrossClear(x){
+ return vehicles.every(a=>Math.abs(a.x-x)>halfCar(a)+15);
+}
 function trafficGroundRefuse(x){return onRoad((x-80)/2150,0).y-2}
 function updateRefuse(dt){
  if(refuseDone&&watchingTown&&elapsed-refuseMorning>=300){
@@ -3941,22 +3981,50 @@ function updateRefuse(dt){
  for(const h of refuseRound)updateRefuseHouse(h,dt);
  if(!refuseTruck){
   if(elapsed-refuseMorning<180||!refuseRound.every(h=>h.phase==='done'))return;
-  refuseTruck={...refuseRoadPose(W+110),phase:'drive',stops:[...refuseHomes].sort((a,b)=>b.bagX-a.bagX),idx:0,wheel:0,t:0};
+  refuseTruck={...refuseRoadPose(W+110),phase:'drive',stops:refuseHomes.filter(h=>h.id!==6).sort((a,b)=>b.bagX-a.bagX),idx:0,wheel:0,t:0};
  }
  const v=refuseTruck;
  if(v.phase==='drive'){
  const h=v.stops[v.idx],goal=h?h.bagX-59*v.s/40:-180;
  const step=refuseTruckGap(v,goal,dt);
  Object.assign(v,refuseRoadPose(v.x-step));v.pace=step/dt/2150;v.wheel+=step/8;
- if(v.x<=goal+.7){v.pace=0;if(h){v.phase='collect';v.t=0;v.slot=0;v.current=null;refuseSound('hiss',v.x)}else{refuseTruck=null;refuseWorker=null;refuseFlying=null;refuseBags=[];refuseDone=true;refuseCycleCount++}}
+ if(v.x<=goal+.7){v.pace=0;if(h){v.phase='collect';v.t=0;v.slot=0;v.current=null;refuseSound('hiss',v.x)}else{refuseTruck=null;refuseWorker=null;refuseFlying=null;refuseBags=refuseBags.filter(b=>b.kind==='bin'&&b.emptied);refuseDone=true;refuseCycleCount++}}
  }else if(v.phase==='collect'){
  v.t+=dt;v.pace=0;
  const h=v.stops[v.idx],rear=refuseRear(v);
- const bags=refuseBags.filter(b=>b.h===h.id&&!b.picked);
+ const bags=refuseBags.filter(b=>b.h===h.id&&!b.picked&&!b.emptied);
  if(!v.current&&bags.length){v.current=bags[0];v.t=0}
+ if(h.id===5&&!v.current&&!bags.length){
+  const opposite=refuseBags.filter(b=>b.h===6&&!b.picked);
+  if(opposite.length&&refuseCrossClear(refuseCrossX())){
+   v.current=opposite[0];v.current.pair=opposite;v.t=0;
+   const cx=refuseCrossX(),sy=rear.y-7,by=opposite[0].y;
+   v.crossRoute=deliveryRoute([[rear.x+4,sy,v.s*.79],[cx,sy,v.s*.79],[cx,by-2,v.s*.84],[opposite[0].x,by,v.s*.84]]);
+  }else if(opposite.length){refuseWorker={x:rear.x+4,y:rear.y-7,s:v.s*.79,routeDX:1,routeDY:0,dir:1,gait:0,alpha:1,neighbourWear:refuseCrewWear};v.t=0;return;}
+ }
  const b=v.current;
- const makeWorker=(x,y,gait,carry=0,bend=0,dir=1)=>({x,y,s:v.s*.79,routeDX:1,routeDY:0,dir,gait,alpha:1,neighbourWear:refuseCrewWear,look:0,refuseCarry:carry,bend});
- if(b){
+ const makeWorker=(x,y,gait,carry=0,bend=0,dir=1)=>({x,y,s:v.s*.79,routeDX:1,routeDY:0,dir,gait,alpha:1,neighbourWear:refuseCrewWear,look:0,refuseCarry:carry,carry:carry?'refuse':null,bend});
+ if(b?.pair){
+ const t=v.t,route=v.crossRoute,T=route.length/49,pickT=T+.85,returnT=pickT+T,finish=returnT+1.1;
+ const u=t<T?t/T:t<pickT?1:1-clamp((t-pickT)/T,0,1);
+ const a=courierStep({route},u,t<pickT?1:-1);
+ refuseWorker={...a,courier:false,neighbourWear:refuseCrewWear,look:0,refuseCarry:t>=pickT&&t<returnT+.35?2:0,carry:t>=pickT&&t<returnT+.35?'refuse':null,bend:t>=T&&t<pickT?Math.sin((t-T)/.85*Math.PI)*.8:0,gait:t<T||t>=pickT&&t<returnT?u*route.length*.27:0};
+ if(t>=pickT)for(const bag of b.pair)bag.picked=true;
+ if(t>=returnT+.35&&!b.landed){b.landed=true;refuseSound('bag',rear.x)}
+ if(t>=returnT+.35&&t<finish){const q=(t-returnT-.35)/.75;refuseFlying={x:rear.x+4-12*q,y:rear.y-24-14*Math.sin(q*Math.PI),s:b.s,rot:q*2,alpha:1-q*q,count:2}}
+ if(t>=finish){refuseCollected+=b.pair.length;v.current=null;v.crossRoute=null;v.t=0;refuseFlying=null;}
+ }else if(b?.kind==='bin'){
+ const t=v.t,walk=Math.max(.6,Math.hypot(b.x-rear.x,b.y-rear.y)/36),pick=.28+walk+.45,arrive=pick+walk,tip=arrive+.4,returnAt=tip+.65,put=returnAt+walk,finish=put+.4;
+ const q=t<pick?clamp((t-.28)/walk,0,1):t<arrive?1-clamp((t-pick)/walk,0,1):t<returnAt?0:t<put?clamp((t-returnAt)/walk,0,1):1;
+ const x=rear.x+4+(b.x-rear.x-4)*q,y=rear.y-7+(b.y-rear.y+7)*q;
+ refuseWorker=makeWorker(x,y,t*9,t>=pick&&t<put?1:0,t>pick-.45&&t<pick?.5:0,(t<pick||t>=returnAt?1:-1)*Math.sign(b.x-rear.x-4||1));
+ refuseWorker.carryKind='bin';refuseWorker.tip=t>=tip&&t<returnAt?Math.sin((t-tip)/.65*Math.PI):0;
+ if(t>=pick)b.picked=true;
+ if(t>=tip&&t<returnAt){const f=(t-tip)/.65;refuseFlying={x:rear.x-5-6*f,y:rear.y-27-15*Math.sin(f*Math.PI),s:.62,rot:f*2,alpha:1-f}}
+ if(t>=returnAt){refuseFlying=null;if(!b.landed){b.landed=true;refuseSound('bag',rear.x)}}
+ if(t>=put){b.picked=false;b.emptied=true;refuseWorker.refuseCarry=0}
+ if(t>=finish){refuseCollected++;v.current=null;v.t=0;}
+ }else if(b){
  const t=v.t,T=3.05,away=clamp((t-.38)/.65,0,1),back=clamp((t-1.43)/.76,0,1);
  let x=rear.x+5+(b.x-rear.x-5)*away,y=rear.y-8+(b.y-rear.y+7)*away;
  if(t>1.43){x+=(rear.x+4-x)*back;y+=(rear.y-7-y)*back}
