@@ -4094,7 +4094,8 @@ function drawYardGardener(a=gardenerPose()){
  const bend=a.moving?.045:.085+.073*(1-pull);
  const bob=a.moving?-.017*Math.abs(Math.sin(a.gait)):0;
  const hip=[-.055,-.449+bob],neck=[.02+bend,-.785+bob],head=[neck[0]+.038,neck[1]-.132];
- const end=[.70-.34*pull,-.083-lift],top=[.05+.095*(1-pull),-.82+bob];
+ const carrySway=a.travelling?Math.sin(a.gait)*.014:0;
+ const end=a.travelling?[.24+carrySway,-1.025+bob]:[.70-.34*pull,-.083-lift],top=a.travelling?[.24-carrySway,-.08+bob]:[.05+.095*(1-pull),-.82+bob];
  const shaft=(q)=>[top[0]+(end[0]-top[0])*q,top[1]+(end[1]-top[1])*q];
  // Small grass clippings gather in a natural, subdued windrow alongside the rake.
  for(let j=0;j<7&&!a.travelling;j++){
@@ -4121,7 +4122,7 @@ function drawYardGardener(a=gardenerPose()){
  }
  leg(true);
  // Draw the far arm before the cardigan and keep the near hand on the rake.
- const farShoulder=[neck[0]+.06,neck[1]+.065],farHand=shaft(.49);
+ const farShoulder=[neck[0]+.06,neck[1]+.065],farHand=shaft(a.travelling?.48:.49);
  line([farShoulder,[farHand[0]+.005,farHand[1]-.11],farHand],'#534b39',.094);
  leg(false);
  const cloth=ctx.createLinearGradient(neck[0]-.15,neck[1],neck[0]+.17,hip[1]);
@@ -4159,7 +4160,7 @@ function drawYardGardener(a=gardenerPose()){
  }
  line([[edge[0]-.093,edge[1]-.022],[edge[0]+.093,edge[1]+.022]],'#647168',.017);
  oval(farHand[0],farHand[1],.041,.038,'#a98a72');
- const shoulder=[neck[0]-.067,neck[1]+.086],nearHand=shaft(.27),elbow=[shoulder[0]-.027,shoulder[1]+.193];
+ const shoulder=[neck[0]-.067,neck[1]+.086],nearHand=shaft(a.travelling?.62:.27),elbow=[shoulder[0]-.027,shoulder[1]+.193];
  line([shoulder,elbow,nearHand],'#564837',.125);
  line([shoulder,elbow,nearHand],'#918269',.099);
  line([[shoulder[0]-.025,shoulder[1]+.014],[elbow[0]-.018,elbow[1]-.014]],'#b1a082',.026);
