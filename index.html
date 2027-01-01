@@ -266,11 +266,10 @@ const warehouseGate={poly:[[474,405],[508,405],[508,422],[474,422]],hp:2,metal:t
 const spareHouseDoor={poly:[[929,868],[946,868],[946,895],[929,895]],hp:2};
 const regentFront=[[239,935.0],[424,946.5],[426,990.2],[241,974.4]];
 const regentSide=[[424,946.5],[546.3,875.9],[548.5,914.9],[426,990.2]];
-const regentDoorShape=[[342.1,950.1],[373.4,952.3],[373.8,986.0],[342.6,983.7]];
-// Pane geometry follows each leaf of the paired entrance.
+const regentDoorShape=[[342.1,950.1],[358.2,951.23],[358.5,984.85],[342.6,983.7]];
+// Pane geometry follows the single left-hand entrance.
 const regentDoorPanes=[
- [[343.75,952.0],[356.75,952.9],[356.9,978.0],[344.08,977.02]],
- [[358.43,953.0],[371.71,953.9],[371.98,979.15],[358.62,978.18]]
+ [[343.75,952.0],[356.75,952.9],[356.9,978.0],[344.08,977.02]]
 ].map((p,i)=>paneFromPoly(p,2190+i,true));
 const regentLeftGroup=streetWindowGroups.findIndex(g=>g[0]===282&&g[1]===941);
 const regentSidePanes=[
@@ -302,6 +301,33 @@ function drawRegentShopWindows(){
   });
  }
 }
+// A single old glass-and-wood entrance on the left side of the former doorway bay.
+function regentEntrance(open=0){
+ const [tl,tr,br,bl]=regentDoorShape;
+ const mix=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
+ const pane=(quad,u,v)=>mix(mix(quad[0],quad[1],u),mix(quad[3],quad[2],u),v);
+ const part=(quad,u,v,w,h,fill)=>{polyPath(ctx,[pane(quad,u,v),pane(quad,w,v),pane(quad,w,h),pane(quad,u,h)]);ctx.fillStyle=fill;ctx.fill()};
+ ctx.save();
+ // Fixed jamb and recessed warm interior; the leaf swings without a transparency trick.
+ polyPath(ctx,regentDoorShape);ctx.fillStyle='#3c2f25';ctx.fill();ctx.strokeStyle='#8b7862';ctx.lineWidth=1.3;ctx.stroke();
+ const inside=ctx.createLinearGradient(342,950,359,985);inside.addColorStop(0,'#c9a375');inside.addColorStop(.4,'#80634a');inside.addColorStop(1,'#382e25');
+ part(regentDoorShape,.07,.025,.94,.98,inside);
+ part(regentDoorShape,.73,.06,.94,.98,'#4d3c2c');part(regentDoorShape,.12,.79,.90,.98,'#74614e');
+ const angle=Math.PI*.45*clamp(open,0,1),width=Math.cos(angle),depth=Math.sin(angle);
+ const q=[tl,[tl[0]+(tr[0]-tl[0])*width,tr[1]+depth*3.5],[bl[0]+(br[0]-bl[0])*width,br[1]-depth*3.5],bl];
+ const wood=ctx.createLinearGradient(tl[0],tl[1],q[1][0]+2,bl[1]);wood.addColorStop(0,'#7e6650');wood.addColorStop(.55,'#9b8165');wood.addColorStop(1,'#594437');
+ polyPath(ctx,q);ctx.fillStyle=wood;ctx.fill();ctx.strokeStyle='#3e332a';ctx.lineWidth=.65;ctx.stroke();
+ if(!regentDoorPanes[0].broken){
+  const glass=ctx.createLinearGradient(tl[0],tl[1]+4,q[1][0]+1,bl[1]-5);glass.addColorStop(0,'#b49a74');glass.addColorStop(.42,'#d1ae7b');glass.addColorStop(1,'#7e654c');
+  part(q,.10,.06,.89,.80,glass);part(q,.14,.12,.25,.63,'#f2dfb72b');
+  part(q,.10,.26,.89,.29,'#57483c');
+ }
+ part(q,.09,.83,.90,.96,'#665342');
+ const handle=pane(q,.82,.53),handleEnd=pane(q,.82,.65);
+ ctx.strokeStyle='#d7c4a2';ctx.lineWidth=.7;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(...handle);ctx.lineTo(...handleEnd);ctx.stroke();
+ ctx.restore();
+}
+
 function drawRegentVariety(){
  // Tint the surveyed building's original siding so the existing grain and age remain.
  for(const [i,face] of [regentFront,regentSide].entries()){
@@ -320,41 +346,21 @@ function drawRegentVariety(){
  ctx.strokeStyle='#aa8e735c';ctx.lineWidth=.68;ctx.beginPath();ctx.moveTo(.9,-.87);ctx.lineTo(183.6,-.87);ctx.stroke();ctx.restore();
  // Protect the actual pole's silhouette: the photo foreground remains in front of the brown facade.
  if(image.complete&&image.naturalWidth)clippedShape([[389.67,919],[398.77,919],[400.66,989],[391.69,989]],()=>ctx.drawImage(image,388,918,15,74,388,918,15,74));
- // Re-sided entrance bay: cover the old window artwork behind both glass leaves.
- const doorwaySurround=[[325,942.6],[380.2,946.65],[380.6,975.2],[326.1,971.5]];
+ // Re-sided entrance bay: cover the old artwork behind the single door.
+ const doorwaySurround=[[325,942.6],[380.2,946.65],[380.6,986.5],[326.1,982.8]];
  clippedShape(doorwaySurround,()=>{
   ctx.translate(325,942.6);ctx.transform(1,.073,.026,1,0,0);
   const wood=ctx.createLinearGradient(0,0,42,30);
   wood.addColorStop(0,'#61412f');wood.addColorStop(.51,'#523728');wood.addColorStop(1,'#442e26');
-  ctx.fillStyle=wood;ctx.fillRect(-2,-2,60,33);
-  for(let k=1;k<7;k++){
+  ctx.fillStyle=wood;ctx.fillRect(-2,-2,60,45);
+  for(let k=1;k<10;k++){
    ctx.fillStyle=k%2?'#231b1840':'#b07e5533';ctx.fillRect(-2,k*4.35,60,.61);
   }
  });
  drawRegentShopWindows();
- const p=regentDoorShape,frame=ctx.createLinearGradient(342,950,375,987);
- frame.addColorStop(0,'#655e52');frame.addColorStop(.62,'#827968');frame.addColorStop(1,'#4b463d');
- ctx.save();polyPath(ctx,p);ctx.fillStyle='#211e1b';ctx.strokeStyle='#3f342a';ctx.lineWidth=1.75;ctx.stroke();ctx.fill();
- const light=ctx.createLinearGradient(342,951,370,982);
- light.addColorStop(0,'#816044');light.addColorStop(.31,'#b68c59');light.addColorStop(.58,'#91714d');light.addColorStop(1,'#4b3c30');
- for(const leaf of regentDoorPanes){
-  polyPath(ctx,leaf.poly);ctx.fillStyle=light;ctx.fill();
-  clippedShape(leaf.poly,()=>{
-   const g=ctx.createRadialGradient(leaf.cx-1,leaf.top+2,.8,leaf.cx-1,leaf.top+4,18);
-   g.addColorStop(0,'#edd098d5');g.addColorStop(.44,'#d1a16886');g.addColorStop(1,'#3c33241d');
-   ctx.fillStyle=g;ctx.fillRect(leaf.left,leaf.top,leaf.right-leaf.left,leaf.bottom-leaf.top);
-   ctx.fillStyle='#b2bbb01a';polyPath(ctx,[[leaf.left+1,leaf.top+8],[leaf.right-1,leaf.top+14],[leaf.right,leaf.top+18],[leaf.left,leaf.top+11]]);ctx.fill();
-   ctx.strokeStyle='#1f272d65';ctx.lineWidth=.8;ctx.beginPath();ctx.moveTo(leaf.left,leaf.top+6);ctx.lineTo(leaf.right,leaf.top+7.7);ctx.stroke();
-  });
-  polyPath(ctx,leaf.poly);ctx.strokeStyle=frame;ctx.lineWidth=1.20;ctx.stroke();
-  const [l,r]=[leaf.poly[3],leaf.poly[2]];
-  carFace([l,r,[r[0]+.15,r[1]+4.5],[l[0]-.1,l[1]+4.2]],frame);
- }
- const pull=(x,y)=>{ctx.strokeStyle='#d3c3a0bb';ctx.lineWidth=.74;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+.15,y+4);ctx.stroke();};
- pull(355.48,968.1);pull(359.71,968.5);
- carFace([[341.6,983.8],[374.5,986.0],[375.2,988.12],[341.6,985.8]],'#726459');
- ctx.strokeStyle='#afa08e68';ctx.lineWidth=.55;ctx.beginPath();ctx.moveTo(341.7,984);ctx.lineTo(374.5,986.1);ctx.stroke();ctx.restore();
- // Small painted sign on the band directly above the double doors, not on the upper storey.
+ regentEntrance(0);
+ carFace([[341.6,983.8],[358.7,984.9],[359.1,987],[341.6,985.8]],'#726459');
+ // Small painted sign on the band directly above the entrance, not on the upper storey.
  ctx.save();ctx.translate(324.5,921.1);ctx.transform(1,.075,.012,1,0,0);
  harbourGlow(33,14,36,5,'#282522',.47);
  const sign=ctx.createLinearGradient(0,0,63,13.5);
@@ -1447,7 +1453,7 @@ function startPorchVisit(v){
  deliveryEvent.phase='visit';deliveryEvent.visitAt=elapsed;deliveryEvent.slot=slot;
  if(deliveryEvent.destination==='shop'){
   deliveryEvent.route=deliveryRoute([sill,[x-17,y+10,34],[x-29,y+15,34],
-   [x-front-5,y+12,33.6],[x-front-14,y-10,33],[x-front-14,1003,33],[249,998,33],[280,998,33],[307,999,33],[337,999,33],[352,998,32.5],[354,996,32]]);
+   [x-front-5,y+12,33.6],[x-front-14,y-10,33],[x-front-14,1003,33],[249,998,33],[280,998,33],[307,999,33],[337,999,33],[341,998,32.5],[342,996,32]]);
  }else deliveryEvent.route=deliveryRoute([sill,[x-17,y+10,34],[x-29,y+15,34],
   [x-front-5,y+12,33.6],[x-front-14,y-10,33],[x-front-16,1130,32],
   [1401,1127,30.5],[1397,1110,29.8]]);
@@ -1518,7 +1524,7 @@ function updateShopDelivery(e){
   if(receive<1.05)e.courier.carry=1;
   const q=easeErrand(receive/.65)*(1-easeErrand((receive-1.75)/.84));
   const h=refuseHomes.find(h=>h.id===5);
-  e.receiver={x:365.4,y:985+7.5*q,s:31.5,alpha:easeErrand(receive/.32)*(1-easeErrand((receive-2.08)/.55)),neighbourWear:h.wear,look:0,shopkeeper:true,dir:-1,routeDX:1,routeDY:0,gait:receive<.7?receive*8:receive>1.65?receive*8:0,carry:receive>=1.05?'stock':null};
+  e.receiver={x:350.3,y:984.3+7.5*q,s:31.5,alpha:easeErrand(receive/.32)*(1-easeErrand((receive-2.08)/.55)),neighbourWear:h.wear,look:0,shopkeeper:true,dir:-1,routeDX:1,routeDY:0,gait:receive<.7?receive*8:receive>1.65?receive*8:0,carry:receive>=1.05?'stock':null};
  }else if(t<out+handoff+back){
   e.courier=courierStep(e,1-(t-out-handoff)/back,-1);e.courier.bend=.88*clamp((t-(out+handoff+back-.44))/.44,0,1);
  }else if(t<out+handoff+back+door)e.courier=null;
@@ -1799,7 +1805,7 @@ const errandMailbox=[ [664,1048.7,35.4],[650.7,1048.1,35] ];
 const regentApproach=[
  [612,1044,35.6],[579,1038,35.7],[551,1034,35.7],[521,1029,35.6],
  [485,1023,35.5],[458,1020,35.3],[426,1015.5,35],[394,1010.9,34.6],
- [370,1006.2,34.1],[364.2,997.3,33.5],[364,989.5,32.9],[364,985.0,32.3]
+ [370,1006.2,34.1],[350.6,997.3,33.5],[350.6,989.5,32.9],[350.3,984.3,32.3]
 ];
 const errandRoutes={
  box:deliveryRoute([...errandStoop,...errandWalk,...errandMailbox]),
@@ -1873,22 +1879,9 @@ function updateResidentErrand(){
  }
 }
 function regentDoorForErrand(){
- const a=Math.max(residentErrand?.shopDoor||0,neighbourErrand?.shopDoor||0,paperErrand?.shopDoor||0,deliveryEvent?.shopDoor||0);if(a<=.005)return;
- const [tl,tr,br,bl]=regentDoorShape;
- const p=[[(tl[0]+tr[0])/2,(tl[1]+tr[1])/2],tr,br,[(bl[0]+br[0])/2,(bl[1]+br[1])/2]];
- clippedShape(p,()=>{
-  const interior=ctx.createLinearGradient(357,953,373,987);
-  interior.addColorStop(0,'#97734c');interior.addColorStop(.51,'#765738');interior.addColorStop(1,'#342c23');
-  ctx.globalAlpha=clamp(a*2.6,0,1);ctx.fillStyle=interior;ctx.fillRect(357,950,17,38);
-  if(regentDoorPanes[1].broken)return;
-  const far=tr[0]-(tr[0]-p[0][0])*(1-a*.66),y=p[0][1]+a*2.8;
-  const panel=ctx.createLinearGradient(far,y,tr[0],br[1]);
-  panel.addColorStop(0,'#b895668f');panel.addColorStop(.8,'#544737ae');
-  const shape=[[far,y],tr,br,[far+.12,bl[1]+a*3.05]];
-  polyPath(ctx,shape);ctx.fillStyle=panel;ctx.fill();
-  ctx.strokeStyle='#97866f';ctx.lineWidth=.85;ctx.stroke();
-  ctx.strokeStyle='#d5c2a093';ctx.lineWidth=.48;ctx.beginPath();ctx.moveTo(far+1.5,y+16);ctx.lineTo(far+1.6,y+19);ctx.stroke();
- });
+ const shop=refuseRound.find(h=>h.id===5);
+ const a=Math.max(residentErrand?.shopDoor||0,neighbourErrand?.shopDoor||0,paperErrand?.shopDoor||0,deliveryEvent?.shopDoor||0,shop?.door||0);
+ if(a>.005)regentEntrance(a);
 }
 function drawErrandLetter(x,y,turn){
  ctx.save();ctx.translate(x,y);ctx.rotate(turn);
@@ -1946,7 +1939,7 @@ const neighbourSidewalk=[[721,1048],[807,1056],[913,1071],[1017,1078],[1138,1085
  [1364,1110],[1457,1119],[1518,1122],[1649,1129],[1731,1138],[1797,1138],[1861,1145],[1931,1151],[1987,1158]];
 const neighbourMailSteps=[[679,1045],[667,1046],[651,1048]];
 const neighbourShopSteps=[[681,1048],[626,1041],[579,1038],[540,1033],[502,1026],[461,1021],[427,1016],
- [394,1011],[371,1006],[364,998],[364,990],[364,985]];
+ [394,1011],[371,1006],[350.6,998],[350.6,990],[350.3,984.3]];
 let neighbourErrand=null,neighbourDue=26,neighbourTurn=0;
 function resetNeighbourErrand(){neighbourErrand=null;neighbourDue=26;neighbourTurn=0;resetPaperErrand();}
 function neighbourRoute(h,kind){
@@ -2021,7 +2014,7 @@ function drawNeighbourDoor(e=neighbourErrand){
 // A well-used wooden bench beneath the photographed front window.
 const regentBench={x:298,y:986,s:1};
 const newspaperSeat=[298,992,32];
-const newspaperWalk=deliveryRoute([[364,985,32],[364,993,32],[355,999,32],[335,1001,32],[316,998,32],newspaperSeat]);
+const newspaperWalk=deliveryRoute([[350.3,984.3,32],[350.6,993,32],[355,999,32],[335,1001,32],[316,998,32],newspaperSeat]);
 let paperErrand=null,paperDue=12,paperMorning=0,paperTrips=0,paperReadCompleted=0,paperReadStarted=0;
 function resetPaperErrand(){
  paperErrand=null;paperDue=rand(12,20);paperMorning=0;paperTrips=0;paperReadCompleted=0;paperReadStarted=0;
@@ -4712,7 +4705,7 @@ const refuseHomes=[
  {id:4,walk:errandStoop,bagX:1420,count:2,delay:60},
  ...neighbourHomes.map((home,i)=>({id:i,walk:home.walk,bagX:home.walk.at(-1)[0]+(i%2?12:-12),count:i%2?2:1,delay:66+i*5,home}))
 ,
- {id:5,walk:[[364,985,32.3],[364,993,33],[360,1000,33.5],[348,1004,34]],bagX:330,bagY:1009,count:3,delay:88,kind:'bin',wear:['#b9b3a2','#84776a','#51483d','#393a36','#d3a98a','#8c5d48','#493d31','none'],shape:{poly:regentDoorShape}},
+ {id:5,walk:[[350.3,984.3,32.3],[350.6,993,33],[360,1000,33.5],[348,1004,34]],bagX:330,bagY:1009,count:3,delay:88,kind:'bin',wear:['#b9b3a2','#84776a','#51483d','#393a36','#d3a98a','#8c5d48','#493d31','none'],shape:{poly:regentDoorShape}},
  {id:6,walk:[[15,1143,33],[30,1133,34],[47,1125,35],[95,1121,35],[140,1125,35]],bagX:170,bagY:1128,count:2,delay:94,wear:['#829b9d','#536c76','#394952','#42423d','#bd9273','#825f4b','#65513d','fedora']}
 ].map(h=>{
  const curb=onRoad((h.bagX-80)/2150,0),bagY=h.bagY??curb.y-34;
@@ -4830,7 +4823,7 @@ function drawRefusePerson(a){
  }
 }
 function refuseDoor(h){
- if(h.door<.01)return;
+ if(h.door<.01||h.id===5)return;
  const p=h.id===4?houseDoor.poly:h.shape?.poly||h.home?.shape.poly;if(!p)return;
  clippedShape(p,()=>{ctx.globalAlpha=h.door*.88;ctx.fillStyle='#28292a';const x=p[0][0],y=p[0][1];ctx.fillRect(x-2,y-2,Math.max(...p.map(v=>v[0]))-x+4,Math.max(...p.map(v=>v[1]))-y+4)});
 }
@@ -4847,9 +4840,9 @@ function refuseWalkStep(h,a,dt,width=15){
 }
 function updatePublicBinTrip(h,dt){
  const returning=h.phase==='public-return',curb=refuseBags.find(b=>b.public);
- const dest={x:349,y:1010.2,s:34},door=[364,985,32.3],home=[334,990,34],road=[353,1010.2,34];
+ const dest={x:349,y:1010.2,s:34},door=[350.3,984.3,32.3],home=[334,990,34],road=[353,1010.2,34];
  const src=returning?road:home,dst=returning?home:road;
- const routes=[deliveryRoute([door,[360,993,33],src]),deliveryRoute([src,[345,998,34],dst]),deliveryRoute([dst,[360,993,33],door])];
+ const routes=[deliveryRoute([door,[350.6,993,33],src]),deliveryRoute([src,[345,998,34],dst]),deliveryRoute([dst,[350.6,993,33],door])];
  const T=routes.map(r=>Math.max(.75,r.length/24));
  h.t+=dt;const t=h.t,grab=T[0]+.85,put=grab+T[1],leave=put+1,finish=leave+T[2];
  let index=t<grab?0:t<leave?1:2,progress=index===0?clamp(t/T[0],0,1):index===1?clamp((t-grab)/T[1],0,1):clamp((t-leave)/T[2],0,1);
@@ -4880,7 +4873,7 @@ function updateShopTidying(h,dt){
   h.phase='return-out';h.t=0;return;
  }
  const bin=h.returnBin;if(!bin){h.phase='return-wait';h.returnDue=elapsed;return}
- const route=deliveryRoute([[364,985,32.3],[364,993,33],[355,996,33.5],[bin.x+4,bin.y+1,34]]);
+ const route=deliveryRoute([[350.3,984.3,32.3],[350.6,993,33],[355,996,33.5],[bin.x+4,bin.y+1,34]]);
  h.walkRoute=route;h.t+=dt;const t=h.t,T=Math.max(1.1,route.length/29);
  let a=null;h.door=0;
  if(stage==='out'){
