@@ -1462,7 +1462,7 @@ function updateDelivery(dt){
   if(elapsed<deliveryDue)return;
   const destination=nextDeliveryDestination(),shop=destination==='shop',stopT=shop?shopDelivery.stopT:porchDelivery.stopT;
   if(!shop&&(porchVisit||porchParcels.some(p=>p.burstAt===null)))return;
-  if(shop&&(refuseAtHome(5)||residentErrand?.shopDoor||neighbourErrand?.shopDoor||paperErrand?.shopDoor)){deliveryDue=elapsed+4;return;}
+  if(shop&&(refuseRound.find(h=>h.id===5)?.phase!=='done'||residentErrand?.shopDoor||neighbourErrand?.shopDoor||paperErrand?.shopDoor)){deliveryDue=elapsed+4;return;}
   if(vehicles.filter(v=>!v.police).length>=6||vehicles.some(v=>v.specialDelivery)||refuseTruck?.road){deliveryDue=elapsed+5;return;}
   const t=1.09;
   if(vehicles.some(v=>v.dir===-1&&Math.abs(v.t-t)<.115))return;
@@ -1524,7 +1524,7 @@ function updateShopDelivery(e){
  else{
   e.van.deliveryRun=false;e.van.deliveryParked=false;e.van.courierDoor=0;deliveryEvent=null;
   shopDeliveries++;dayShopDeliveries++;deliverySlot++;
-  deliveryDue=elapsed+rand(34,52);
+  deliveryDue=elapsed+(dayShopDeliveries===1?rand(16,24):rand(34,52));
  }
 }
 function drawStockReceiver(a){
