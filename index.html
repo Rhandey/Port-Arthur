@@ -1106,7 +1106,7 @@ function walkingRoute(raw,turnAtTop=false){
  return {points,length,turnAtTop};
 }
 const paths=[
- walkingRoute([[-110,972,38],[0,982,36],[245,1001,37],[390,1016,39],[485,1026,39],[580,1043,40],
+ walkingRoute([[-110,972,38],[0,982,36],[245,1001,37],[270,1012,37],[300,1021,37],[350,1025,37],[368,1024,38],[390,1016,39],[485,1026,39],[580,1043,40],
   [800,1061,39],[1000,1084,39],[1210,1105,41],[1510,1129,43],[1810,1154,44],[2070,1177,46],[2460,1211,46]]),
  walkingRoute([[-82,1408,47],[145,1248,42],[300,1125,40],[460,1015,35],[600,889,31],[733,798,26],[870,716,20],[1010,653,15]],true)
 ];
@@ -4637,7 +4637,7 @@ const refuseHomes=[
 });
 const regentLitter={x:330,y:987,s:.9,kind:'litter',rot:0,picked:false};
 const regentBike={x:414,y:991,s:1};
-const litterPath=walkingRoute([[-95,976,35],[5,984,36],[245,1001,37],[310,1000,36],[330,999,36],[360,1005,36],[390,1016,39],[485,1026,39],[580,1043,40],[800,1061,39],[1000,1084,39],[1210,1105,41],[1510,1129,43],[1810,1154,44],[2070,1177,46],[2460,1211,46]]);
+const litterPath=walkingRoute([[-95,976,35],[5,984,36],[245,1001,37],[270,1012,37],[300,1021,37],[330,1023,36],[350,1025,37],[368,1024,38],[390,1016,39],[485,1026,39],[580,1043,40],[800,1061,39],[1000,1084,39],[1210,1105,41],[1510,1129,43],[1810,1154,44],[2070,1177,46],[2460,1211,46]]);
 let litterActor=null,litterDue=52,litterFlight=null,litterCount=0,litterEmptied=0,refuseReturned=0;
 let refuseMorning=0,refuseEveningAt=null,refuseRound=[],refuseBags=[],refuseTruck=null,refuseWorker=null,refuseFlying=null,refuseCollected=0,refuseCycleCount=0,refuseDone=false;
 function resetRefuse(){
